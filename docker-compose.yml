@@ -1,0 +1,27 @@
+services:
+  seryoga:
+    build: .
+    image: seryoga:latest
+    container_name: seryoga
+    restart: unless-stopped
+    # tini как PID 1: корректно передаёт SIGTERM боту и собирает зомби-процессы FFmpeg.
+    init: true
+    env_file: .env
+    environment:
+      # Пути внутри контейнера; на хосте — MUSIC_HOST_DIR (см. .env.example).
+      MUSIC_DIR: /music
+      DATA_DIR: /data
+    volumes:
+      # Библиотека — только чтение…
+      - ${MUSIC_HOST_DIR:-/srv/music}:/music:ro
+      # …кроме папки загрузок через Discord.
+      - ${MUSIC_HOST_DIR:-/srv/music}/uploads:/music/uploads
+      # state.json: панель и режим повтора переживают перезапуск.
+      - ./data:/data
+    stop_grace_period: 15s
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'

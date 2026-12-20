@@ -1,0 +1,29 @@
+# Запуск seryoga без Docker через systemd.
+# Установка: см. README.md, раздел «Без Docker (systemd)».
+[Unit]
+Description=seryoga — Discord-бот для локальных MP3
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=seryoga
+Group=seryoga
+WorkingDirectory=/opt/seryoga
+EnvironmentFile=/opt/seryoga/.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node dist/index.js
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+# Изоляция: писать можно только в data/ и в папку загрузок.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/seryoga/data /srv/music/uploads
+
+[Install]
+WantedBy=multi-user.target

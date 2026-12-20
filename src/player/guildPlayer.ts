@@ -193,8 +193,10 @@ export class GuildPlayer extends EventEmitter<GuildPlayerEvents> {
     this.queue.clear();
     const conn = this.connection;
     this.connection = null;
-    if (conn && conn.state.status !== VoiceConnectionStatus.Destroyed) conn.destroy();
-    this.log.info({ guildId: this.guildId }, 'Вышел из голосового канала');
+    if (conn && conn.state.status !== VoiceConnectionStatus.Destroyed) {
+      conn.destroy();
+      this.log.info({ guildId: this.guildId }, 'Вышел из голосового канала');
+    }
     this.emit('change');
   }
 

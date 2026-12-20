@@ -8,6 +8,7 @@ import { inviteUrl } from './invite.js';
 import { Library } from './library/library.js';
 import { logger } from './logger.js';
 import { PanelManager } from './panel/manager.js';
+import { IdleWatcher } from './player/idle.js';
 import { PlayerRegistry } from './player/registry.js';
 import { StateStore } from './state.js';
 import { Uploader } from './upload/uploader.js';
@@ -46,8 +47,19 @@ async function main(): Promise<void> {
     p.queue.repeat = state.guild(p.guildId).repeat ?? 'off';
     p.on('repeat', (mode) => state.update(p.guildId, { repeat: mode }));
     panels.attach(p);
+    idle.attach(p);
   });
   const panels = new PanelManager(client, library, players, state, logger);
+  const idle = new IdleWatcher(
+    {
+      humansInBotChannel: (guildId) => {
+        const channel = client.guilds.cache.get(guildId)?.members.me?.voice.channel;
+        return channel ? channel.members.filter((m) => !m.user.bot).size : undefined;
+      },
+    },
+    config.idleTimeoutSec * 1000,
+    logger,
+  );
   const uploader = new Uploader({
     musicDir: config.musicDir,
     maxBytes: config.uploadMaxBytes,
@@ -71,6 +83,13 @@ async function main(): Promise<void> {
     void panels.restoreAll();
   });
   client.on(Events.InteractionCreate, (i) => void handleInteraction(ctx, i));
+  // Кто-то зашёл или вышел из голосового канала — пересчитываем автовыход.
+  client.on(Events.VoiceStateUpdate, (oldState, newState) => {
+    const player = players.get(newState.guild.id);
+    if (player && (oldState.channelId !== newState.channelId || newState.id === client.user?.id)) {
+      idle.check(player);
+    }
+  });
   client.on(Events.Error, (err) => logger.error({ err }, 'Ошибка клиента Discord'));
 
   let shuttingDown = false;
@@ -78,7 +97,10 @@ async function main(): Promise<void> {
     if (shuttingDown) return;
     shuttingDown = true;
     logger.info({ signal }, 'Остановка');
+    // Если что-то зависнет, всё равно выходим: Docker/systemd ждут недолго.
+    setTimeout(() => process.exit(1), 10_000).unref();
     try {
+      idle.stopAll();
       await panels.shutdownAll();
       players.destroyAll();
       await state.flush();
