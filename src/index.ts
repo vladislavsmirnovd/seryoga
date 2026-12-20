@@ -4,6 +4,7 @@ import { Client, Events, GatewayIntentBits } from 'discord.js';
 import { ConfigError, loadDotEnv, parseConfig, type Config } from './config.js';
 import type { BotContext } from './context.js';
 import { handleInteraction } from './interactions.js';
+import { inviteUrl } from './invite.js';
 import { Library } from './library/library.js';
 import { logger } from './logger.js';
 import { attachNotifier } from './notifier.js';
@@ -46,7 +47,10 @@ function main(): void {
     .catch((err: unknown) => logger.error({ err }, 'Не удалось просканировать библиотеку'));
 
   client.once(Events.ClientReady, (c) => {
-    logger.info({ user: c.user.tag, guilds: c.guilds.cache.size }, 'Бот в сети');
+    logger.info(
+      { user: c.user.tag, guilds: c.guilds.cache.size, invite: inviteUrl(config.clientId) },
+      'Бот в сети',
+    );
   });
   client.on(Events.InteractionCreate, (i) => void handleInteraction(ctx, i));
   client.on(Events.Error, (err) => logger.error({ err }, 'Ошибка клиента Discord'));
