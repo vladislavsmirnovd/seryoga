@@ -110,3 +110,42 @@ export function libraryNotReady(ctx: BotContext): string | null {
     ? 'Библиотека ещё сканируется, попробуйте через несколько секунд.'
     : 'В библиотеке нет треков. Положите MP3 в папку с музыкой и выполните /rescan.';
 }
+
+/** Автодополнение позиции в очереди: по номеру или названию; значение — позиция с единицы. */
+export async function autocompleteQueuePosition(
+  ctx: BotContext,
+  i: AutocompleteInteraction<'cached'>,
+) {
+  const player = ctx.players.get(i.guildId);
+  if (!player || player.queue.length === 0) {
+    await i.respond([]);
+    return;
+  }
+  const { tracks, current } = player.queue;
+  const query = String(i.options.getFocused()).trim().toLowerCase();
+  const items = tracks.map((id, index) => ({ index, track: ctx.library.get(id) }));
+  let matches: typeof items;
+  if (query === '') {
+    const from = Math.max(0, Math.min(current - 2, tracks.length - 25));
+    matches = items.slice(from, from + 25);
+  } else if (/^\d+$/.test(query)) {
+    matches = items.filter((x) => String(x.index + 1).startsWith(query));
+  } else {
+    matches = items.filter((x) => x.track?.searchKey.includes(query));
+  }
+  await i.respond(
+    matches.slice(0, 25).map(({ index, track }) => ({
+      name: truncate(
+        `${index + 1}. ${track ? trackLabel(track) : '(файл удалён)'}${index === current ? ' ▶' : ''}`,
+        100,
+      ),
+      value: index + 1,
+    })),
+  );
+}
+
+/** Переводит позицию пользователя (с единицы) в индекс очереди или возвращает null. */
+export function positionToIndex(player: GuildPlayer, position: number): number | null {
+  const index = position - 1;
+  return Number.isInteger(index) && index >= 0 && index < player.queue.length ? index : null;
+}

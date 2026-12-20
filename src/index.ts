@@ -9,6 +9,7 @@ import { Library } from './library/library.js';
 import { logger } from './logger.js';
 import { attachNotifier } from './notifier.js';
 import { PlayerRegistry } from './player/registry.js';
+import { StateStore } from './state.js';
 
 function loadConfigOrExit(): Config {
   loadDotEnv();
@@ -23,7 +24,7 @@ function loadConfigOrExit(): Config {
   }
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const config = loadConfigOrExit();
   logger.level = config.logLevel;
   logger.info({ report: generateDependencyReport() }, 'Голосовые зависимости');
@@ -37,7 +38,13 @@ function main(): void {
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates],
   });
   const library = new Library(config.musicDir, logger);
-  const players = new PlayerRegistry(library, logger, (p) => attachNotifier(client, p, logger));
+  const state = StateStore.inDir(config.dataDir, logger);
+  await state.load();
+  const players = new PlayerRegistry(library, logger, (p) => {
+    p.queue.repeat = state.guild(p.guildId).repeat ?? 'off';
+    p.on('repeat', (mode) => state.update(p.guildId, { repeat: mode }));
+    attachNotifier(client, p, logger);
+  });
   const ctx: BotContext = { config, library, players, log: logger, client };
 
   // Сканирование не блокирует вход в Discord и обработку команд.
@@ -62,6 +69,7 @@ function main(): void {
     logger.info({ signal }, 'Остановка');
     try {
       players.destroyAll();
+      await state.flush();
       await client.destroy();
     } catch (err) {
       logger.error({ err }, 'Ошибка при остановке');
@@ -78,4 +86,4 @@ function main(): void {
   });
 }
 
-main();
+await main();

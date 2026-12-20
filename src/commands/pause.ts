@@ -6,6 +6,6 @@ export const pause: Command = {
   async execute(ctx, i) {
     const player = await controlledPlayer(ctx, i);
     if (!player) return;
-    await replyEphemeral(i, player.pause() ? '⏸️ Пауза.' : 'Сейчас ничего не играет.');
+    await replyEphemeral(i, (await player.pause()) ? '⏸️ Пауза.' : 'Сейчас ничего не играет.');
   },
 };

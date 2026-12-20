@@ -35,6 +35,8 @@ export interface GuildPlayerEvents {
   tooManyErrors: [];
   /** Голосовое подключение уничтожено (выход, обрыв). */
   disconnected: [];
+  /** Изменён режим повтора (для сохранения в state.json). */
+  repeat: [mode: RepeatMode];
 }
 
 interface ResourceMeta {
@@ -244,7 +246,15 @@ export class GuildPlayer extends EventEmitter<GuildPlayerEvents> {
     return true;
   }
 
-  pause(): boolean {
+  /** Пауза. Если трек ещё буферизуется — дожидается начала воспроизведения. */
+  async pause(): Promise<boolean> {
+    if (this.audio.state.status === AudioPlayerStatus.Buffering) {
+      try {
+        await entersState(this.audio, AudioPlayerStatus.Playing, 3_000);
+      } catch {
+        return false;
+      }
+    }
     const ok = this.audio.pause(true);
     if (ok) this.emit('change');
     return ok;
@@ -283,7 +293,40 @@ export class GuildPlayer extends EventEmitter<GuildPlayerEvents> {
   }
 
   setRepeat(mode: RepeatMode): void {
+    if (this.queue.repeat === mode) return;
     this.queue.repeat = mode;
+    this.emit('repeat', mode);
+    this.emit('change');
+  }
+
+  /** Перемешивает треки после текущего. */
+  shuffle(): void {
+    this.queue.shuffle();
+    this.emit('change');
+  }
+
+  /** Переставляет трек (индексы с нуля). Текущий трек продолжает играть. */
+  move(from: number, to: number): boolean {
+    const ok = this.queue.move(from, to);
+    if (ok) this.emit('change');
+    return ok;
+  }
+
+  /** Удаляет трек (индекс с нуля). Удаление текущего = переход к следующему. */
+  async remove(index: number): Promise<boolean> {
+    const { removed, currentRemoved } = this.queue.remove(index);
+    if (!removed) return false;
+    if (currentRemoved) {
+      if (this.queue.isActive) await this.startCurrent();
+      else this.stopPlayback();
+    }
+    this.emit('change');
+    return true;
+  }
+
+  /** Очищает очередь, кроме текущего трека. */
+  clearUpcoming(): void {
+    this.queue.clearExceptCurrent();
     this.emit('change');
   }
 
@@ -294,18 +337,6 @@ export class GuildPlayer extends EventEmitter<GuildPlayerEvents> {
       if (this.queue.isActive) await this.startCurrent();
       else this.stopPlayback();
     }
-    this.emit('change');
-  }
-
-  /** Сообщает слушателям, что очередь изменили извне (move/remove/shuffle). */
-  notifyChanged(): void {
-    this.emit('change');
-  }
-
-  /** После удаления текущего трека из очереди: играет новый текущий или останавливается. */
-  async afterCurrentRemoved(): Promise<void> {
-    if (this.queue.isActive) await this.startCurrent();
-    else this.stopPlayback();
     this.emit('change');
   }
 
