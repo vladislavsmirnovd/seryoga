@@ -22,6 +22,7 @@ const schema = z.object({
   DATA_DIR: optional(z.string().default('./data')),
   LOG_LEVEL: optional(z.enum(logLevels).default('info')),
   UPLOAD_MAX_MB: optional(z.coerce.number().int().min(1).max(500).default(50)),
+  UPLOAD_ZIP_MAX_MB: optional(z.coerce.number().int().min(1).max(5000).default(500)),
 });
 
 export interface Config {
@@ -35,6 +36,8 @@ export interface Config {
   logLevel: (typeof logLevels)[number];
   /** Максимальный размер загружаемого через Discord MP3, в байтах. */
   uploadMaxBytes: number;
+  /** Максимальный размер ZIP-архива и суммы распакованных MP3, в байтах. */
+  uploadZipMaxBytes: number;
 }
 
 export class ConfigError extends Error {
@@ -66,6 +69,7 @@ export function parseConfig(env: NodeJS.ProcessEnv): Config {
     dataDir: path.resolve(e.DATA_DIR),
     logLevel: e.LOG_LEVEL,
     uploadMaxBytes: e.UPLOAD_MAX_MB * 1024 * 1024,
+    uploadZipMaxBytes: e.UPLOAD_ZIP_MAX_MB * 1024 * 1024,
   };
 }
 

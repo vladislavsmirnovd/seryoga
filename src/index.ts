@@ -51,6 +51,7 @@ async function main(): Promise<void> {
   const uploader = new Uploader({
     musicDir: config.musicDir,
     maxBytes: config.uploadMaxBytes,
+    zipMaxBytes: config.uploadZipMaxBytes,
     library,
     log: logger,
   });

@@ -8,6 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Library } from '../src/library/library.js';
 import { logger } from '../src/logger.js';
 import { sanitizeFileName, Uploader, verifyMp3 } from '../src/upload/uploader.js';
+import { decodeZipName, isJunkPath } from '../src/upload/zip.js';
+import { makeZip } from './helpers/zip.js';
 
 logger.level = 'silent';
 
@@ -29,6 +31,26 @@ describe('sanitizeFileName', () => {
     expect(sanitizeFileName('Кино  —   Группа крови.mp3')).toBe('Кино — Группа крови.mp3');
     expect(sanitizeFileName('....mp3')).toBe('track.mp3');
     expect(sanitizeFileName(`${'я'.repeat(300)}.mp3`)).toHaveLength(104);
+  });
+});
+
+describe('имена файлов в ZIP', () => {
+  it('UTF-8 по флагу, UTF-8 без флага (macOS) и CP866 (русская Windows)', () => {
+    expect(decodeZipName(Buffer.from('Песня.mp3'), 0x800)).toBe('Песня.mp3');
+    expect(decodeZipName(Buffer.from('Песня.mp3'), 0)).toBe('Песня.mp3');
+    const cp866 = Buffer.from([0x8f, 0xa5, 0xe1, 0xad, 0xef, 0x2e, 0x6d, 0x70, 0x33]);
+    expect(decodeZipName(cp866, 0)).toBe('Песня.mp3');
+  });
+
+  it('поле Info-ZIP Unicode Path важнее имени в заголовке', () => {
+    const data = Buffer.concat([Buffer.from([1, 0, 0, 0, 0]), Buffer.from('Имя.mp3')]);
+    expect(decodeZipName(Buffer.from('???.mp3'), 0, [{ id: 0x7075, data }])).toBe('Имя.mp3');
+  });
+
+  it('служебные файлы распознаются', () => {
+    expect(isJunkPath('__MACOSX/a/._b.mp3')).toBe(true);
+    expect(isJunkPath('a/.DS_Store')).toBe(true);
+    expect(isJunkPath('a/b.mp3')).toBe(false);
   });
 });
 
@@ -91,6 +113,7 @@ describe.skipIf(!hasFfmpeg())('Uploader', () => {
     const uploader = new Uploader({
       musicDir,
       maxBytes,
+      zipMaxBytes: maxBytes * 3,
       library,
       log: logger,
       allowedHosts: new Set(['127.0.0.1']),
@@ -101,9 +124,9 @@ describe.skipIf(!hasFfmpeg())('Uploader', () => {
 
   it('настоящий MP3 сохраняется в uploads и сразу появляется в библиотеке', async () => {
     const { musicDir, library, uploader } = await setup();
-    const [r] = await uploader.uploadAll([
-      { name: 'Моя песня.mp3', url: `${baseUrl}/good.mp3`, size: 1 },
-    ]);
+    const {
+      outcomes: [r],
+    } = await uploader.uploadAll([{ name: 'Моя песня.mp3', url: `${baseUrl}/good.mp3`, size: 1 }]);
     expect(r?.ok).toBe(true);
     if (!r?.ok) return;
     expect(r.track.relPath).toBe('uploads/Моя песня.mp3');
@@ -115,7 +138,7 @@ describe.skipIf(!hasFfmpeg())('Uploader', () => {
   it('одинаковое имя не перезаписывает файл', async () => {
     const { musicDir, uploader } = await setup();
     const input = { name: 'dup.mp3', url: `${baseUrl}/good.mp3`, size: 1 };
-    const results = await uploader.uploadAll([input, input]);
+    const { outcomes: results } = await uploader.uploadAll([input, input]);
     expect(results.every((r) => r.ok)).toBe(true);
     expect((await readdir(path.join(musicDir, 'uploads'))).sort()).toEqual([
       'dup (2).mp3',
@@ -125,7 +148,7 @@ describe.skipIf(!hasFfmpeg())('Uploader', () => {
 
   it('мусор и не-MP3 с расширением .mp3 отклоняются, временные файлы удаляются', async () => {
     const { musicDir, uploader, library } = await setup();
-    const results = await uploader.uploadAll([
+    const { outcomes: results } = await uploader.uploadAll([
       { name: 'fake.mp3', url: `${baseUrl}/garbage.mp3`, size: 1 },
       { name: 'wav.mp3', url: `${baseUrl}/wav.mp3`, size: 1 },
     ]);
@@ -136,16 +159,115 @@ describe.skipIf(!hasFfmpeg())('Uploader', () => {
 
   it('проверяет расширение, размер и источник', async () => {
     const { uploader } = await setup(100);
-    const [ext, big, foreign, lying] = await uploader.uploadAll([
+    const {
+      outcomes: [ext, big, foreign, lying],
+    } = await uploader.uploadAll([
       { name: 'song.wav', url: `${baseUrl}/good.mp3`, size: 1 },
       { name: 'big.mp3', url: `${baseUrl}/good.mp3`, size: 101 },
       { name: 'x.mp3', url: 'https://example.com/x.mp3', size: 1 },
       { name: 'lying.mp3', url: `${baseUrl}/good.mp3`, size: 1 }, // размер занижен
     ]);
-    expect(ext).toMatchObject({ ok: false, reason: 'нужен файл .mp3' });
+    expect(ext).toMatchObject({ ok: false, reason: 'нужен файл .mp3 или .zip' });
     expect(big).toMatchObject({ ok: false });
     expect(foreign).toMatchObject({ ok: false, reason: 'скачивать можно только вложения Discord' });
     expect(lying).toMatchObject({ ok: false });
+  });
+
+  it('ZIP: MP3 распаковываются в отдельную папку, мусор и служебные файлы пропускаются', async () => {
+    const mp3 = files.get('/good.mp3')!;
+    files.set(
+      '/album.zip',
+      makeZip([
+        { name: 'Альбом/01 Первая.mp3', data: mp3 },
+        { name: 'Альбом/02 Вторая.MP3', data: mp3 },
+        { name: 'Альбом/cover.jpg', data: Buffer.from('jpg') },
+        { name: 'Альбом/readme.txt', data: Buffer.from('hi') },
+        { name: '__MACOSX/Альбом/._01 Первая.mp3', data: Buffer.from('junk') },
+        { name: '../../evil.mp3', data: mp3 }, // путь наружу — пропускается целиком
+        { name: 'broken.mp3', data: Buffer.alloc(3000, 1) },
+      ]),
+    );
+    const { musicDir, uploader, library } = await setup();
+    const report = await uploader.uploadAll([
+      { name: 'Мой альбом.zip', url: `${baseUrl}/album.zip`, size: 1 },
+    ]);
+    const ok = report.outcomes.filter((r) => r.ok);
+    const failed = report.outcomes.filter((r) => !r.ok);
+    expect(ok.map((r) => r.ok && r.track.relPath).sort()).toEqual([
+      'uploads/Мой альбом/01 Первая.mp3',
+      'uploads/Мой альбом/02 Вторая.mp3',
+    ]);
+    expect(failed.map((r) => r.name)).toEqual(['broken.mp3']);
+    expect(report.notes).toEqual(['Мой альбом.zip: пропущено файлов не MP3 — 2']);
+    expect(library.size).toBe(3);
+    // Ничего не вышло за пределы uploads и не осталось временных файлов.
+    expect((await readdir(musicDir)).sort()).toEqual(['old.mp3', 'uploads']);
+    expect((await readdir(path.join(musicDir, 'uploads', 'Мой альбом'))).sort()).toEqual([
+      '01 Первая.mp3',
+      '02 Вторая.mp3',
+    ]);
+  });
+
+  it('ZIP: повторная загрузка — новая папка; без MP3 — ошибка без пустой папки', async () => {
+    const mp3 = files.get('/good.mp3')!;
+    files.set('/one.zip', makeZip([{ name: 'a.mp3', data: mp3 }]));
+    files.set('/empty.zip', makeZip([{ name: 'notes.txt', data: Buffer.from('x') }]));
+    files.set('/notzip.zip', Buffer.from('definitely not a zip'));
+    const { musicDir, uploader } = await setup();
+    await uploader.uploadAll([
+      { name: 'one.zip', url: `${baseUrl}/one.zip`, size: 1 },
+      { name: 'one.zip', url: `${baseUrl}/one.zip`, size: 1 },
+    ]);
+    const { outcomes } = await uploader.uploadAll([
+      { name: 'empty.zip', url: `${baseUrl}/empty.zip`, size: 1 },
+      { name: 'notzip.zip', url: `${baseUrl}/notzip.zip`, size: 1 },
+    ]);
+    expect(outcomes).toEqual([
+      { ok: false, name: 'empty.zip', reason: 'в архиве нет MP3' },
+      { ok: false, name: 'notzip.zip', reason: 'архив повреждён или это не ZIP' },
+    ]);
+    expect((await readdir(path.join(musicDir, 'uploads'))).sort()).toEqual(['one', 'one (2)']);
+  });
+
+  it('ZIP-бомба: распаковка останавливается по суммарному лимиту, большой архив не качается', async () => {
+    const MB = 1024 * 1024;
+    // Каждый файл сжимается в несколько КБ, но распаковывается в 3 МБ.
+    const bomb = Array.from({ length: 5 }, (_, n) => ({
+      name: `${n}.mp3`,
+      data: Buffer.alloc(3 * MB),
+      deflate: true,
+    }));
+    files.set('/bomb.zip', makeZip(bomb));
+    files.set('/big.zip', Buffer.alloc(2 * MB));
+    const musicDir = await mkdtemp(path.join(dir, 'music-'));
+    const uploader = new Uploader({
+      musicDir,
+      maxBytes: 4 * MB,
+      zipMaxBytes: 1 * MB + 5 * MB, // ≈ два файла по 3 МБ
+      library: new Library(musicDir, logger),
+      log: logger,
+      allowedHosts: new Set(['127.0.0.1']),
+      minFreeBytes: 0,
+    });
+    const report = await uploader.uploadAll([
+      { name: 'bomb.zip', url: `${baseUrl}/bomb.zip`, size: 1 },
+    ]);
+    expect(report.notes).toContain(
+      'bomb.zip: архив слишком большой после распаковки — остальные файлы пропущены',
+    );
+    expect(report.outcomes.filter((r) => !r.ok).length).toBeLessThanOrEqual(2);
+
+    const small = new Uploader({
+      musicDir,
+      maxBytes: MB,
+      zipMaxBytes: MB,
+      library: new Library(musicDir, logger),
+      log: logger,
+      allowedHosts: new Set(['127.0.0.1']),
+      minFreeBytes: 0,
+    });
+    const big = await small.uploadAll([{ name: 'big.zip', url: `${baseUrl}/big.zip`, size: 1 }]);
+    expect(big.outcomes[0]).toMatchObject({ ok: false, reason: 'архив больше 1 МБ' });
   });
 
   it('verifyMp3 принимает MP3 и отвергает мусор', async () => {

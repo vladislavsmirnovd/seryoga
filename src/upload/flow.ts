@@ -15,7 +15,7 @@ import { escapeMd, trackLine, truncate } from '../format.js';
 import { panelId } from '../panel/ids.js';
 import { PANEL_COLOR } from '../panel/render.js';
 import { isDj } from '../permissions.js';
-import type { UploadOutcome } from './uploader.js';
+import type { UploadReport } from './uploader.js';
 
 type UploadInteraction =
   ChatInputCommandInteraction<'cached'> | MessageContextMenuCommandInteraction<'cached'>;
@@ -37,7 +37,11 @@ function saveBatch(ids: string[]): string {
 }
 
 export function isMp3Attachment(a: Attachment): boolean {
-  return /\.mp3$/i.test(a.name) || a.contentType === 'audio/mpeg';
+  return (
+    /\.(mp3|zip)$/i.test(a.name) ||
+    a.contentType === 'audio/mpeg' ||
+    a.contentType === 'application/zip'
+  );
 }
 
 /** Проверяет права, загружает вложения и отвечает итогом с кнопками. */
@@ -54,16 +58,24 @@ export async function runUpload(
     return;
   }
   if (attachments.length === 0) {
-    await i.reply({ content: 'Не нашёл MP3-файлов для загрузки.', flags: MessageFlags.Ephemeral });
+    await i.reply({
+      content: 'Не нашёл MP3 или ZIP для загрузки.',
+      flags: MessageFlags.Ephemeral,
+    });
     return;
   }
   await i.deferReply({ flags: MessageFlags.Ephemeral });
-  const results = await ctx.uploader.uploadAll(
+  // Статус в ответе — не чаще раза в 1,5 с, чтобы не упираться в лимиты Discord.
+  let lastStatus = 0;
+  const report = await ctx.uploader.uploadAll(
     attachments.map((a) => ({ name: a.name, url: a.url, size: a.size })),
-    async (n, total) => {
-      if (total > 1) await i.editReply(`⏳ Загружаю ${n + 1} из ${total}…`).catch(() => {});
+    (text) => {
+      if (Date.now() - lastStatus < 1500) return;
+      lastStatus = Date.now();
+      void i.editReply(text).catch(() => {});
     },
   );
+  const results = report.outcomes;
   ctx.log.info(
     {
       guildId: i.guildId,
@@ -73,14 +85,22 @@ export async function runUpload(
     },
     'Загрузка через Discord',
   );
-  await i.editReply({ content: '', ...renderUploadResult(results) });
+  await i.editReply({ content: '', ...renderUploadResult(report) });
 }
 
-export function renderUploadResult(results: UploadOutcome[]) {
+/** Сколько строк результата показывать (лимит описания embed — 4096 символов). */
+const MAX_RESULT_LINES = 25;
+
+export function renderUploadResult(report: UploadReport) {
+  const results = report.outcomes;
   const ok = results.filter((r) => r.ok);
-  const lines = results.map((r) =>
-    r.ok ? `✅ ${trackLine(r.track, 70)}` : `❌ ${escapeMd(truncate(r.name, 60))} — ${r.reason}`,
-  );
+  // Сначала ошибки — они важнее.
+  const ordered = [...results.filter((r) => !r.ok), ...ok];
+  const lines = ordered
+    .slice(0, MAX_RESULT_LINES)
+    .map((r) =>
+      r.ok ? `✅ ${trackLine(r.track, 70)}` : `❌ ${escapeMd(truncate(r.name, 60))} — ${r.reason}`,
+    );
   const embed = new EmbedBuilder()
     .setColor(ok.length > 0 ? PANEL_COLOR : 0xed4245)
     .setTitle(
@@ -90,7 +110,17 @@ export function renderUploadResult(results: UploadOutcome[]) {
           : `Загружено треков: ${ok.length}`
         : `Загружено ${ok.length} из ${results.length}`,
     )
-    .setDescription(lines.join('\n'));
+    .setDescription(
+      [
+        ...lines,
+        ...(ordered.length > MAX_RESULT_LINES
+          ? [`…и ещё ${ordered.length - MAX_RESULT_LINES}`]
+          : []),
+        ...report.notes.map((n) => `ℹ️ ${escapeMd(n)}`),
+      ]
+        .join('\n')
+        .slice(0, 4000) || 'Нечего загружать.',
+    );
   const components: ActionRowBuilder<MessageActionRowComponentBuilder>[] = [];
   if (ok.length > 0) {
     const batch = saveBatch(ok.map((r) => r.track.id));

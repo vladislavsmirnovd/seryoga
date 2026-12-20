@@ -5,12 +5,12 @@ import { command } from './helpers.js';
 
 const FILE_OPTIONS = ['file', 'file2', 'file3', 'file4', 'file5'] as const;
 
-const data = command('upload', 'Загрузить MP3 на сервер в библиотеку (DJ и администраторы)');
+const data = command('upload', 'Загрузить MP3 или ZIP с MP3 в библиотеку (DJ и администраторы)');
 for (const [n, name] of FILE_OPTIONS.entries()) {
   data.addAttachmentOption((o) =>
     o
       .setName(name)
-      .setDescription(n === 0 ? 'MP3-файл' : 'Ещё один MP3-файл')
+      .setDescription(n === 0 ? 'MP3 или ZIP-архив с MP3' : 'Ещё один MP3 или ZIP')
       .setRequired(n === 0),
   );
 }
