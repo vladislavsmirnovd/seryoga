@@ -14,11 +14,12 @@ npm start              # запуск собранного бота
 npm run typecheck      # tsc --noEmit
 npm run lint           # ESLint + проверка Prettier
 npm test               # vitest
+npm run check          # typecheck + lint + тесты (перед коммитом)
 npm run deps-report    # generateDependencyReport() из @discordjs/voice
 npm run deploy-commands  # регистрация слэш-команд (GUILD_ID → сервер, иначе глобально)
 ```
 
-Перед каждым коммитом: `npm run typecheck && npm run lint && npm test` — всё зелёное.
+Перед каждым коммитом: `npm run check` (typecheck + lint + тесты) — всё зелёное. Смотреть на код выхода самой команды: не пропускать её через `| tail`/`| grep`, иначе ошибка теряется.
 
 ## Правила (кратко, полностью — в конституции)
 

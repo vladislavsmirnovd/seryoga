@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { APIButtonComponentWithCustomId, APIStringSelectComponent } from 'discord.js';
+import { ComponentType, type APIButtonComponentWithCustomId } from 'discord.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Library } from '../src/library/library.js';
 import { logger } from '../src/logger.js';
@@ -36,11 +36,10 @@ function player(ids: string[], current: number, repeat: 'off' | 'track' | 'queue
   return p;
 }
 
-type Json = ReturnType<PanelMessage['components'][number]['toJSON']>;
 function buttons(msg: PanelMessage): APIButtonComponentWithCustomId[] {
   return msg.components
-    .flatMap((r) => (r.toJSON() as Json).components)
-    .filter((c): c is APIButtonComponentWithCustomId => c.type === 2);
+    .flatMap((r) => r.toJSON().components)
+    .filter((c): c is APIButtonComponentWithCustomId => c.type === ComponentType.Button);
 }
 function button(msg: PanelMessage, action: string) {
   return buttons(msg).find((b) => b.custom_id.split(':')[1] === action);
@@ -49,7 +48,7 @@ function checkLimits(msg: PanelMessage) {
   expect(msg.components.length).toBeLessThanOrEqual(5);
   const ids: string[] = [];
   for (const row of msg.components) {
-    const json = row.toJSON() as Json;
+    const json = row.toJSON();
     expect(json.components.length).toBeLessThanOrEqual(5);
     for (const c of json.components) {
       if ('custom_id' in c) {
@@ -57,8 +56,9 @@ function checkLimits(msg: PanelMessage) {
         expect(c.custom_id.startsWith('panel:')).toBe(true);
         ids.push(c.custom_id);
       }
-      if (c.type === 3)
-        expect((c as APIStringSelectComponent).options.length).toBeLessThanOrEqual(25);
+      if (c.type === ComponentType.StringSelect) {
+        expect(c.options.length).toBeLessThanOrEqual(25);
+      }
     }
   }
   expect(new Set(ids).size).toBe(ids.length); // custom_id уникальны в сообщении

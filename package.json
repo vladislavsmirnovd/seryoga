@@ -18,7 +18,8 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "deps-report": "tsx src/deps-report.ts",
-    "deploy-commands": "tsx src/deploy-commands.ts"
+    "deploy-commands": "tsx src/deploy-commands.ts",
+    "check": "npm run typecheck && npm run lint && npm test"
   },
   "dependencies": {
     "@discordjs/voice": "^0.19.2",
