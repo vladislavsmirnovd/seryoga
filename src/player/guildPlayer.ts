@@ -410,6 +410,8 @@ export class GuildPlayer extends EventEmitter<GuildPlayerEvents> {
         '-loglevel',
         'error',
         '-nostdin',
+        '-threads',
+        '1',
         '-i',
         file,
         '-map',

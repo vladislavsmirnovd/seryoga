@@ -1,6 +1,6 @@
 import { existsSync, statSync } from 'node:fs';
 import { generateDependencyReport } from '@discordjs/voice';
-import { Client, Events, GatewayIntentBits } from 'discord.js';
+import { Client, Events, GatewayIntentBits, Options } from 'discord.js';
 import { ConfigError, loadDotEnv, parseConfig, type Config } from './config.js';
 import type { BotContext } from './context.js';
 import { handleInteraction } from './interactions.js';
@@ -38,6 +38,25 @@ async function main(): Promise<void> {
 
   const client = new Client({
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates],
+    // Экономия памяти: сообщения, реакции, эмодзи и прочее боту не нужны.
+    makeCache: Options.cacheWithLimits({
+      ...Options.DefaultMakeCacheSettings,
+      MessageManager: 0,
+      ReactionManager: 0,
+      GuildEmojiManager: 0,
+      GuildStickerManager: 0,
+      GuildScheduledEventManager: 0,
+      GuildInviteManager: 0,
+      GuildBanManager: 0,
+      PresenceManager: 0,
+      StageInstanceManager: 0,
+      ThreadManager: 0,
+      ThreadMemberManager: 0,
+      AutoModerationRuleManager: 0,
+      ApplicationCommandManager: 0,
+      BaseGuildEmojiManager: 0,
+      EntitlementManager: 0,
+    }),
   });
   const library = new Library(config.musicDir, logger);
   const state = StateStore.inDir(config.dataDir, logger);

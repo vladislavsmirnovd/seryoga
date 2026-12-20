@@ -31,12 +31,9 @@
     "yauzl": "^3.4.0",
     "zod": "^4.6.7"
   },
-  "optionalDependencies": {
-    "@discordjs/opus": "^0.11.0"
-  },
   "allowScripts": {
-    "@discordjs/opus@0.11.0": true,
-    "esbuild@0.28.2": true
+    "esbuild@0.28.2": true,
+    "fsevents": false
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

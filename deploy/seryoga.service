@@ -1,4 +1,4 @@
-# Запуск seryoga без Docker через systemd.
+# Запуск seryoga без Docker через systemd. Рассчитан и на слабый VPS (512 МБ RAM).
 # Установка: см. README.md, раздел «Без Docker (systemd)».
 [Unit]
 Description=seryoga — Discord-бот для локальных MP3
@@ -12,11 +12,19 @@ Group=seryoga
 WorkingDirectory=/opt/seryoga
 EnvironmentFile=/opt/seryoga/.env
 Environment=NODE_ENV=production
-ExecStart=/usr/bin/node dist/index.js
+# Ограничиваем кучу V8: бот укладывается в ~60–100 МБ, лишнего не копим.
+Environment=NODE_OPTIONS=--max-old-space-size=160
+ExecStart=/usr/bin/env node dist/index.js
 Restart=always
 RestartSec=5
 KillSignal=SIGTERM
 TimeoutStopSec=15
+
+# Ресурсы: при утечке systemd перезапустит бота, а не уронит сервер.
+MemoryHigh=220M
+MemoryMax=320M
+# Звук важнее фоновых задач сервера.
+Nice=-5
 
 # Изоляция: писать можно только в data/ и в папку загрузок.
 NoNewPrivileges=true

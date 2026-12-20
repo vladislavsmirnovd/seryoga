@@ -12,8 +12,8 @@ export interface ScanLogger {
 
 const noopLogger: ScanLogger = { warn: () => {}, debug: () => {} };
 
-/** Сколько файлов читаем параллельно при разборе тегов. */
-const METADATA_CONCURRENCY = 16;
+/** Сколько файлов читаем параллельно при разборе тегов (умеренно — чтобы не дёргать HDD). */
+const METADATA_CONCURRENCY = 4;
 
 export function trackIdFor(relPath: string): string {
   return createHash('sha1').update(relPath).digest('hex').slice(0, 12);
