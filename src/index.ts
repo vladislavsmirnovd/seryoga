@@ -134,7 +134,12 @@ async function main(): Promise<void> {
   process.on('unhandledRejection', (err) => logger.error({ err }, 'Необработанная ошибка'));
 
   client.login(config.token).catch((err: unknown) => {
-    logger.fatal({ err }, 'Не удалось войти в Discord (проверьте DISCORD_TOKEN)');
+    const code = (err as { code?: string }).code;
+    const msg =
+      code === 'TokenInvalid'
+        ? 'Discord не принял DISCORD_TOKEN — проверьте токен в .env'
+        : 'Нет соединения с Discord — проверьте сеть сервера (в некоторых странах Discord заблокирован)';
+    logger.fatal({ err }, msg);
     process.exit(1);
   });
 }
