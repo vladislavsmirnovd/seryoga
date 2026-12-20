@@ -49,7 +49,7 @@ node -v
 
 echo '== Пользователь и папки'
 id seryoga >/dev/null 2>&1 || useradd --system --home "$APP_DIR" --shell /usr/sbin/nologin seryoga
-mkdir -p "$APP_DIR/data" "$MUSIC_DIR/uploads"
+mkdir -p "$APP_DIR/data" "$APP_DIR/releases" "$MUSIC_DIR/uploads"
 chown seryoga:seryoga "$APP_DIR/data" "$MUSIC_DIR/uploads"
 
 echo '== Готово. Дальше: выложить код (deploy/deploy.sh) и заполнить .env'

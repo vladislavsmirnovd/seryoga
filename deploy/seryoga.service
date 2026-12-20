@@ -14,7 +14,8 @@ EnvironmentFile=/opt/seryoga/.env
 Environment=NODE_ENV=production
 # Ограничиваем кучу V8: бот укладывается в ~60–100 МБ, лишнего не копим.
 Environment=NODE_OPTIONS=--max-old-space-size=160
-ExecStart=/usr/bin/env node dist/index.js
+# current — ссылка на выложенную версию (releases/<время>), см. deploy/deploy.sh.
+ExecStart=/usr/bin/env node current/dist/index.js
 Restart=always
 RestartSec=5
 KillSignal=SIGTERM

@@ -175,24 +175,35 @@ docker image prune -f                                          # убрать с
 
 ## 6. Без Docker (systemd)
 
-Если Docker не нужен:
+Вариант для слабых VPS (от 512 МБ RAM): Docker сам съедает ~100 МБ памяти и пару гигабайт диска, а TypeScript на таком сервере собирать рискованно. Поэтому бот собирается на вашем компьютере, а на сервер выкладывается готовая сборка. Перезапуск при падении, автозапуск, лимит памяти и изоляция — средствами systemd.
+
+**Один раз — подготовка сервера** (Ubuntu 24.04, от root): swap 1 ГБ, лимит логов 100 МБ, FFmpeg, Node.js 24, пользователь `seryoga`, папки.
 
 ```sh
-# Node.js 22.12+ (например, из NodeSource) и FFmpeg
-sudo apt install -y ffmpeg git build-essential python3
-sudo useradd --system --home /opt/seryoga --shell /usr/sbin/nologin seryoga
-sudo git clone https://github.com/vladislavsmirnovd/seryoga.git /opt/seryoga
-cd /opt/seryoga
-sudo npm ci && sudo npm run build && sudo npm prune --omit=dev
-sudo cp .env.example .env && sudo nano .env          # MUSIC_DIR=/srv/music
-sudo mkdir -p data /srv/music/uploads
-sudo chown -R seryoga: /opt/seryoga/data /srv/music/uploads
-sudo chown root:seryoga .env && sudo chmod 640 .env
-sudo cp deploy/seryoga.service /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now seryoga
-sudo -u seryoga node dist/deploy-commands.js
-journalctl -u seryoga -f
+scp deploy/setup-ubuntu.sh root@IP-сервера:/root/
+ssh root@IP-сервера 'sh /root/setup-ubuntu.sh'
+scp .env.example root@IP-сервера:/opt/seryoga/.env    # заполните на сервере: MUSIC_DIR=/srv/music
+ssh root@IP-сервера 'chown root:seryoga /opt/seryoga/.env && chmod 640 /opt/seryoga/.env'
 ```
+
+**Выкладка и обновление** — с вашего компьютера (нужны Node.js и доступ по SSH-ключу):
+
+```sh
+deploy/deploy.sh root@IP-сервера              # проверки → сборка → выкладка → перезапуск
+deploy/deploy.sh root@IP-сервера --rollback   # вернуть предыдущую версию
+```
+
+Каждая версия лежит в `/opt/seryoga/releases/<время>`, бот запускается из ссылки `/opt/seryoga/current`; хранятся 3 последние версии. Если зависимости не менялись, они не скачиваются заново.
+
+**На сервере:**
+
+| Задача               | Команда                                                                          |
+| -------------------- | -------------------------------------------------------------------------------- |
+| Логи                 | `journalctl -u seryoga -f`                                                       |
+| Статус / перезапуск  | `systemctl status seryoga` / `systemctl restart seryoga`                         |
+| Регистрация команд   | `cd /opt/seryoga && sudo -u seryoga node current/dist/deploy-commands.js`        |
+| Голосовые библиотеки | `cd /opt/seryoga && node current/dist/deps-report.js`                            |
+| Память и CPU         | `systemctl status seryoga` (строка Memory) или `top -p $(pgrep -f current/dist)` |
 
 ## 7. Настройки (.env)
 
