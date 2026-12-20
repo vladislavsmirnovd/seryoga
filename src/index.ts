@@ -1,14 +1,18 @@
 import { existsSync, statSync } from 'node:fs';
 import { generateDependencyReport } from '@discordjs/voice';
 import { Client, Events, GatewayIntentBits } from 'discord.js';
-import { ConfigError, loadDotEnv, parseConfig } from './config.js';
+import { ConfigError, loadDotEnv, parseConfig, type Config } from './config.js';
+import type { BotContext } from './context.js';
+import { handleInteraction } from './interactions.js';
+import { Library } from './library/library.js';
 import { logger } from './logger.js';
+import { attachNotifier } from './notifier.js';
+import { PlayerRegistry } from './player/registry.js';
 
-function main(): void {
+function loadConfigOrExit(): Config {
   loadDotEnv();
-  let config;
   try {
-    config = parseConfig(process.env);
+    return parseConfig(process.env);
   } catch (err) {
     if (err instanceof ConfigError) {
       console.error(err.message);
@@ -16,21 +20,35 @@ function main(): void {
     }
     throw err;
   }
-  logger.level = config.logLevel;
+}
 
+function main(): void {
+  const config = loadConfigOrExit();
+  logger.level = config.logLevel;
   logger.info({ report: generateDependencyReport() }, 'Голосовые зависимости');
 
   if (!existsSync(config.musicDir) || !statSync(config.musicDir).isDirectory()) {
-    logger.warn({ musicDir: config.musicDir }, 'MUSIC_DIR не найдена или не является папкой');
+    logger.fatal({ musicDir: config.musicDir }, 'MUSIC_DIR не найдена или не является папкой');
+    process.exit(1);
   }
 
   const client = new Client({
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates],
   });
+  const library = new Library(config.musicDir, logger);
+  const players = new PlayerRegistry(library, logger, (p) => attachNotifier(client, p, logger));
+  const ctx: BotContext = { config, library, players, log: logger, client };
+
+  // Сканирование не блокирует вход в Discord и обработку команд.
+  library
+    .rescan()
+    .then((r) => logger.info({ tracks: r.total, ms: r.durationMs }, 'Библиотека загружена'))
+    .catch((err: unknown) => logger.error({ err }, 'Не удалось просканировать библиотеку'));
 
   client.once(Events.ClientReady, (c) => {
     logger.info({ user: c.user.tag, guilds: c.guilds.cache.size }, 'Бот в сети');
   });
+  client.on(Events.InteractionCreate, (i) => void handleInteraction(ctx, i));
   client.on(Events.Error, (err) => logger.error({ err }, 'Ошибка клиента Discord'));
 
   let shuttingDown = false;
@@ -39,6 +57,7 @@ function main(): void {
     shuttingDown = true;
     logger.info({ signal }, 'Остановка');
     try {
+      players.destroyAll();
       await client.destroy();
     } catch (err) {
       logger.error({ err }, 'Ошибка при остановке');
@@ -47,6 +66,7 @@ function main(): void {
   };
   process.once('SIGTERM', () => void shutdown('SIGTERM'));
   process.once('SIGINT', () => void shutdown('SIGINT'));
+  process.on('unhandledRejection', (err) => logger.error({ err }, 'Необработанная ошибка'));
 
   client.login(config.token).catch((err: unknown) => {
     logger.fatal({ err }, 'Не удалось войти в Discord (проверьте DISCORD_TOKEN)');

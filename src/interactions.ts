@@ -1,0 +1,45 @@
+import { MessageFlags, type Interaction } from 'discord.js';
+import { commandMap } from './commands/index.js';
+import type { BotContext } from './context.js';
+
+const MSG_ERROR = 'Что-то пошло не так. Попробуйте ещё раз.';
+
+export async function handleInteraction(ctx: BotContext, i: Interaction): Promise<void> {
+  if (!i.inCachedGuild()) {
+    if (i.isRepliable()) {
+      await i.reply({ content: 'Бот работает только на сервере.', flags: MessageFlags.Ephemeral });
+    }
+    return;
+  }
+
+  if (i.isAutocomplete()) {
+    const cmd = commandMap.get(i.commandName);
+    try {
+      await cmd?.autocomplete?.(ctx, i);
+    } catch (err) {
+      ctx.log.warn({ err, guildId: i.guildId, command: i.commandName }, 'Ошибка автодополнения');
+    }
+    return;
+  }
+
+  if (i.isChatInputCommand()) {
+    const cmd = commandMap.get(i.commandName);
+    if (!cmd) return;
+    const started = Date.now();
+    try {
+      await cmd.execute(ctx, i);
+      ctx.log.debug(
+        { guildId: i.guildId, command: i.commandName, ms: Date.now() - started },
+        'Команда выполнена',
+      );
+    } catch (err) {
+      ctx.log.error({ err, guildId: i.guildId, command: i.commandName }, 'Ошибка команды');
+      try {
+        if (i.deferred || i.replied) await i.editReply({ content: MSG_ERROR, embeds: [] });
+        else await i.reply({ content: MSG_ERROR, flags: MessageFlags.Ephemeral });
+      } catch {
+        // Взаимодействие могло истечь — ничего не поделать.
+      }
+    }
+  }
+}
