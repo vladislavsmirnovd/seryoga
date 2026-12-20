@@ -21,6 +21,7 @@ const schema = z.object({
   IDLE_TIMEOUT_SEC: optional(z.coerce.number().int().min(10).max(86_400).default(300)),
   DATA_DIR: optional(z.string().default('./data')),
   LOG_LEVEL: optional(z.enum(logLevels).default('info')),
+  UPLOAD_MAX_MB: optional(z.coerce.number().int().min(1).max(500).default(50)),
 });
 
 export interface Config {
@@ -32,6 +33,8 @@ export interface Config {
   idleTimeoutSec: number;
   dataDir: string;
   logLevel: (typeof logLevels)[number];
+  /** Максимальный размер загружаемого через Discord MP3, в байтах. */
+  uploadMaxBytes: number;
 }
 
 export class ConfigError extends Error {
@@ -62,6 +65,7 @@ export function parseConfig(env: NodeJS.ProcessEnv): Config {
     idleTimeoutSec: e.IDLE_TIMEOUT_SEC,
     dataDir: path.resolve(e.DATA_DIR),
     logLevel: e.LOG_LEVEL,
+    uploadMaxBytes: e.UPLOAD_MAX_MB * 1024 * 1024,
   };
 }
 

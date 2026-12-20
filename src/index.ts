@@ -10,6 +10,7 @@ import { logger } from './logger.js';
 import { PanelManager } from './panel/manager.js';
 import { PlayerRegistry } from './player/registry.js';
 import { StateStore } from './state.js';
+import { Uploader } from './upload/uploader.js';
 
 function loadConfigOrExit(): Config {
   loadDotEnv();
@@ -47,7 +48,13 @@ async function main(): Promise<void> {
     panels.attach(p);
   });
   const panels = new PanelManager(client, library, players, state, logger);
-  const ctx: BotContext = { config, library, players, panels, log: logger, client };
+  const uploader = new Uploader({
+    musicDir: config.musicDir,
+    maxBytes: config.uploadMaxBytes,
+    library,
+    log: logger,
+  });
+  const ctx: BotContext = { config, library, players, panels, uploader, log: logger, client };
 
   // Сканирование не блокирует вход в Discord и обработку команд.
   library

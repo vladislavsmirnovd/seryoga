@@ -4,12 +4,14 @@ import type { Library } from './library/library.js';
 import type { Logger } from './logger.js';
 import type { PanelManager } from './panel/manager.js';
 import type { PlayerRegistry } from './player/registry.js';
+import type { Uploader } from './upload/uploader.js';
 
 export interface BotContext {
   config: Config;
   library: Library;
   players: PlayerRegistry;
   panels: PanelManager;
+  uploader: Uploader;
   log: Logger;
   client: Client;
 }

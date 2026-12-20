@@ -34,7 +34,10 @@ export type PanelAction =
   | 'laddall'
   | 'lsearch' // открыть модальное окно
   | 'lsearchm' // отправка модального окна
-  | 'lclear'; // сбросить поиск
+  | 'lclear' // сбросить поиск
+  // Итог загрузки
+  | 'uplay' // :<ID пачки>
+  | 'uadd';
 
 export function panelId(action: PanelAction, ...args: (string | number)[]): string {
   const id = [PANEL_PREFIX, action, ...args].join(':');

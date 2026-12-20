@@ -1,5 +1,5 @@
 import { MessageFlags, type Interaction } from 'discord.js';
-import { commandMap } from './commands/index.js';
+import { commandMap, messageCommandMap } from './commands/index.js';
 import type { BotContext } from './context.js';
 import { handlePanelInteraction } from './panel/handlers.js';
 import { PANEL_PREFIX } from './panel/ids.js';
@@ -38,6 +38,23 @@ export async function handleInteraction(ctx: BotContext, i: Interaction): Promis
         } else {
           await i.reply({ content: MSG_ERROR, flags: MessageFlags.Ephemeral });
         }
+      } catch {
+        // Взаимодействие могло истечь.
+      }
+    }
+    return;
+  }
+
+  if (i.isMessageContextMenuCommand()) {
+    const cmd = messageCommandMap.get(i.commandName);
+    if (!cmd) return;
+    try {
+      await cmd.execute(ctx, i);
+    } catch (err) {
+      ctx.log.error({ err, guildId: i.guildId, command: i.commandName }, 'Ошибка команды');
+      try {
+        if (i.deferred || i.replied) await i.editReply({ content: MSG_ERROR, embeds: [] });
+        else await i.reply({ content: MSG_ERROR, flags: MessageFlags.Ephemeral });
       } catch {
         // Взаимодействие могло истечь.
       }

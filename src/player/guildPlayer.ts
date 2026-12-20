@@ -246,6 +246,15 @@ export class GuildPlayer extends EventEmitter<GuildPlayerEvents> {
     await this.startCurrent();
   }
 
+  /** Включает первый трек сразу, остальные ставит за ним в том же порядке. */
+  async playNowMany(ids: string[]): Promise<void> {
+    if (ids.length === 0) return;
+    const index = this.queue.insertNext(ids[0]!);
+    this.queue.jumpTo(index);
+    for (const id of ids.slice(1).reverse()) this.queue.insertNext(id);
+    await this.startCurrent();
+  }
+
   /** «Играть следующим» для трека, уже стоящего в очереди (индекс с нуля). */
   moveToNext(index: number): number {
     const to = this.queue.moveToNext(index);

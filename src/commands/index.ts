@@ -1,4 +1,5 @@
-import type { RESTPostAPIChatInputApplicationCommandsJSONBody } from 'discord.js';
+import type { RESTPostAPIApplicationCommandsJSONBody } from 'discord.js';
+import { messageCommands } from './context.js';
 import { clear } from './clear.js';
 import { join } from './join.js';
 import { move } from './move.js';
@@ -18,6 +19,7 @@ import { resume } from './resume.js';
 import { skip } from './skip.js';
 import { stop } from './stop.js';
 import { tracks } from './tracks.js';
+import { upload } from './upload.js';
 import type { Command } from './types.js';
 
 export const commands: Command[] = [
@@ -37,6 +39,7 @@ export const commands: Command[] = [
   nowplaying,
   tracks,
   panel,
+  upload,
   join,
   leave,
   rescan,
@@ -45,6 +48,9 @@ export const commands: Command[] = [
 export const commandMap = new Map(commands.map((c) => [c.data.name, c]));
 
 /** Определения всех слэш-команд для регистрации в Discord. */
-export const commandDefinitions: RESTPostAPIChatInputApplicationCommandsJSONBody[] = commands.map(
-  (c) => c.data.toJSON(),
-);
+export const commandDefinitions: RESTPostAPIApplicationCommandsJSONBody[] = [
+  ...commands.map((c) => c.data.toJSON()),
+  ...messageCommands.map((c) => c.data.toJSON()),
+];
+
+export const messageCommandMap = new Map(messageCommands.map((c) => [c.data.name, c]));

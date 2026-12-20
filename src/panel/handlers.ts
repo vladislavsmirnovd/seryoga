@@ -13,6 +13,7 @@ import type { BotContext } from '../context.js';
 import { trackLabel } from '../format.js';
 import type { GuildPlayer } from '../player/guildPlayer.js';
 import { REPEAT_MODES } from '../player/queue.js';
+import { takeBatch } from '../upload/flow.js';
 import { controlDenial } from '../permissions.js';
 import { intArg, panelId, parsePanelId, trackIdArg } from './ids.js';
 import { queryFromTitle, renderLibraryView } from './views/libraryView.js';
@@ -97,6 +98,9 @@ export async function handlePanelInteraction(ctx: BotContext, i: PanelInteractio
     case 'lsearchm':
     case 'lclear':
       return libraryAction(ctx, i, action, args);
+    case 'uplay':
+    case 'uadd':
+      return uploadAction(ctx, i, action, args);
     default:
       await tell(i, 'Эта кнопка устарела. Откройте панель заново: /panel.');
   }
@@ -385,4 +389,32 @@ async function libraryAction(
 function pageFromMessage(i: PanelInteraction): number {
   const footer = i.message?.embeds[0]?.footer?.text ?? '';
   return intArg(/Страница (\d+)/.exec(footer)?.[1]) ?? 1;
+}
+
+// --- Итог загрузки ---
+
+async function uploadAction(
+  ctx: BotContext,
+  i: PanelInteraction,
+  action: string,
+  args: string[],
+): Promise<void> {
+  const ids = (takeBatch(args[0] ?? '') ?? []).filter((id) => ctx.library.get(id));
+  if (ids.length === 0) {
+    await tell(i, 'Кнопка устарела. Найдите треки через «Все треки» или /play.');
+    return;
+  }
+  await i.deferUpdate();
+  const result = await ensureConnected(ctx, i.member, i.channelId);
+  if (typeof result === 'string') {
+    await tell(i, result);
+    return;
+  }
+  if (action === 'uplay') {
+    await result.playNowMany(ids);
+    await tell(i, `▶️ Играет: ${trackLabel(ctx.library.get(ids[0]!)!)}`);
+  } else {
+    const { started } = await result.enqueue(ids);
+    await tell(i, `➕ Добавлено в очередь: ${ids.length}${started ? ' — играет' : ''}.`);
+  }
 }

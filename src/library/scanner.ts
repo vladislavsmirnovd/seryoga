@@ -25,7 +25,7 @@ export function isInside(root: string, target: string): boolean {
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
 }
 
-const naturalCompare = compare();
+export const naturalCompare = compare();
 
 /**
  * Рекурсивно обходит папку и возвращает относительные пути MP3 (с прямыми слэшами).
@@ -84,7 +84,7 @@ function titleFromFile(relPath: string): string {
   return path.posix.basename(relPath).replace(/\.mp3$/i, '');
 }
 
-async function readTrack(root: string, relPath: string, log: ScanLogger): Promise<Track> {
+export async function readTrack(root: string, relPath: string, log: ScanLogger): Promise<Track> {
   let title: string | undefined;
   let artist: string | undefined;
   let durationSec: number | undefined;

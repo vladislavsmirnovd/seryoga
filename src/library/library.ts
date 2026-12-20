@@ -1,6 +1,6 @@
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { isInside, scanLibrary, type ScanLogger } from './scanner.js';
+import { isInside, naturalCompare, readTrack, scanLibrary, type ScanLogger } from './scanner.js';
 import type { Track } from './types.js';
 
 export interface RescanResult {
@@ -55,6 +55,23 @@ export class Library {
   /** Находит трек по ID или, если такого ID нет, по первому совпадению поиска. */
   resolve(idOrQuery: string): Track | undefined {
     return this.get(idOrQuery.trim()) ?? this.search(idOrQuery, 1)[0];
+  }
+
+  /**
+   * Добавляет в индекс отдельные файлы (пути относительно MUSIC_DIR, с прямыми слэшами)
+   * без полного пересканирования. Возвращает добавленные треки.
+   */
+  async addFiles(relPaths: string[]): Promise<Track[]> {
+    const added: Track[] = [];
+    for (const relPath of relPaths) {
+      const track = await readTrack(this.root, relPath, this.log);
+      if (!this.byId.has(track.id)) added.push(track);
+      this.byId.set(track.id, track);
+    }
+    if (added.length > 0) {
+      this.tracks = [...this.tracks, ...added].sort((a, b) => naturalCompare(a.relPath, b.relPath));
+    }
+    return added;
   }
 
   /** Пересканирует папку. Параллельные вызовы ждут уже идущее сканирование. */

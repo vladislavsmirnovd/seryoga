@@ -16,6 +16,7 @@ describe('parseConfig', () => {
     expect(c.dataDir).toBe(path.resolve('./data'));
     expect(c.guildId).toBeUndefined();
     expect(c.djRoleId).toBeUndefined();
+    expect(c.uploadMaxBytes).toBe(50 * 1024 * 1024);
   });
 
   it('пустые строки из .env считаются незаданными', () => {
