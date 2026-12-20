@@ -10,6 +10,7 @@ import { remove } from './remove.js';
 import { repeat } from './repeat.js';
 import { shuffle } from './shuffle.js';
 import { leave } from './leave.js';
+import { panel } from './panel.js';
 import { pause } from './pause.js';
 import { play } from './play.js';
 import { rescan } from './rescan.js';
@@ -35,6 +36,7 @@ export const commands: Command[] = [
   clear,
   nowplaying,
   tracks,
+  panel,
   join,
   leave,
   rescan,

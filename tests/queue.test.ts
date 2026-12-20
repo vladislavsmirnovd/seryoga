@@ -218,6 +218,29 @@ describe('Правило 5: move, remove, «Играть следующим»', 
     expect(queue.currentId).toBe('x');
   });
 
+  it('moveToNext: трек после текущего переезжает сразу за него', () => {
+    const queue = q(['a', 'b', 'c', 'd'], 1);
+    expect(queue.moveToNext(3)).toBe(2);
+    expect(queue.tracks).toEqual(['a', 'b', 'd', 'c']);
+    expect(queue.currentId).toBe('b');
+  });
+
+  it('moveToNext: пройденный трек переезжает за текущий, current сдвигается', () => {
+    const queue = q(['a', 'b', 'c', 'd'], 2);
+    expect(queue.moveToNext(0)).toBe(2);
+    expect(queue.tracks).toEqual(['b', 'c', 'a', 'd']);
+    expect(queue.currentId).toBe('c');
+    expect(queue.next()).toBe(2);
+    expect(queue.currentId).toBe('a');
+  });
+
+  it('moveToNext: текущий трек и неверный индекс — ничего', () => {
+    const queue = q(['a', 'b'], 0);
+    expect(queue.moveToNext(0)).toBe(-1);
+    expect(queue.moveToNext(5)).toBe(-1);
+    expect(q(['a', 'b'], -1).moveToNext(1)).toBe(-1);
+  });
+
   it('insertNext, когда ничего не играет: в конец', () => {
     const queue = q(['a'], -1);
     expect(queue.insertNext('x')).toBe(1);

@@ -7,7 +7,7 @@ import { handleInteraction } from './interactions.js';
 import { inviteUrl } from './invite.js';
 import { Library } from './library/library.js';
 import { logger } from './logger.js';
-import { attachNotifier } from './notifier.js';
+import { PanelManager } from './panel/manager.js';
 import { PlayerRegistry } from './player/registry.js';
 import { StateStore } from './state.js';
 
@@ -40,12 +40,14 @@ async function main(): Promise<void> {
   const library = new Library(config.musicDir, logger);
   const state = StateStore.inDir(config.dataDir, logger);
   await state.load();
+  // Плееры создаются только по командам, когда panels уже инициализирована.
   const players = new PlayerRegistry(library, logger, (p) => {
     p.queue.repeat = state.guild(p.guildId).repeat ?? 'off';
     p.on('repeat', (mode) => state.update(p.guildId, { repeat: mode }));
-    attachNotifier(client, p, logger);
+    panels.attach(p);
   });
-  const ctx: BotContext = { config, library, players, log: logger, client };
+  const panels = new PanelManager(client, library, players, state, logger);
+  const ctx: BotContext = { config, library, players, panels, log: logger, client };
 
   // Сканирование не блокирует вход в Discord и обработку команд.
   library
@@ -58,6 +60,7 @@ async function main(): Promise<void> {
       { user: c.user.tag, guilds: c.guilds.cache.size, invite: inviteUrl(config.clientId) },
       'Бот в сети',
     );
+    void panels.restoreAll();
   });
   client.on(Events.InteractionCreate, (i) => void handleInteraction(ctx, i));
   client.on(Events.Error, (err) => logger.error({ err }, 'Ошибка клиента Discord'));
@@ -68,6 +71,7 @@ async function main(): Promise<void> {
     shuttingDown = true;
     logger.info({ signal }, 'Остановка');
     try {
+      await panels.shutdownAll();
       players.destroyAll();
       await state.flush();
       await client.destroy();

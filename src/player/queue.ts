@@ -131,6 +131,17 @@ export class Queue {
   }
 
   /**
+   * «Играть следующим» для трека, уже стоящего в очереди: переносит его сразу за текущий.
+   * Возвращает новый индекс трека или −1, если перенос невозможен.
+   */
+  moveToNext(index: number): number {
+    if (!this.isValid(index) || this.current < 0 || index === this.current) return -1;
+    const to = index < this.current ? this.current : this.current + 1;
+    this.move(index, to);
+    return to;
+  }
+
+  /**
    * Правило 5: удаление. Если удалён текущий трек, текущим становится следующий
    * (в конце списка — по правилу конца). Возвращает, был ли удалён текущий.
    */

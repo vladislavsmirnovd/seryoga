@@ -239,6 +239,20 @@ export class GuildPlayer extends EventEmitter<GuildPlayerEvents> {
     await this.startCurrent();
   }
 
+  /** «Играть сейчас» для трека из библиотеки: ставит его следующим и сразу включает. */
+  async playNow(id: string): Promise<void> {
+    const index = this.queue.insertNext(id);
+    this.queue.jumpTo(index);
+    await this.startCurrent();
+  }
+
+  /** «Играть следующим» для трека, уже стоящего в очереди (индекс с нуля). */
+  moveToNext(index: number): number {
+    const to = this.queue.moveToNext(index);
+    if (to >= 0) this.emit('change');
+    return to;
+  }
+
   /** Делает трек с индексом текущим и запускает. */
   async playIndex(index: number): Promise<boolean> {
     if (!this.queue.jumpTo(index)) return false;

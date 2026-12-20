@@ -6,6 +6,7 @@ import {
   type ChatInputCommandInteraction,
   type APIEmbed,
   type EmbedBuilder,
+  type GuildMember,
 } from 'discord.js';
 import type { BotContext } from '../context.js';
 import { trackLabel, truncate } from '../format.js';
@@ -57,8 +58,37 @@ export async function controlledPlayer(
     return null;
   }
   const result = player ?? ctx.players.obtain(i.guildId);
-  result.lastActor = i.user.displayName;
+  result.lastActor = i.member.displayName;
   return result;
+}
+
+/**
+ * Плеер, подключённый к голосовому каналу участника (подключает при необходимости),
+ * или текст отказа.
+ */
+export async function ensureConnected(
+  ctx: BotContext,
+  member: GuildMember,
+  textChannelId: string | null,
+): Promise<GuildPlayer | string> {
+  const player = ctx.players.obtain(member.guild.id);
+  const botChannel = member.guild.members.me?.voice.channelId;
+  if (player.isConnected && botChannel) {
+    const denial = controlDenial(member, ctx.config);
+    if (denial) return denial;
+  } else {
+    const target = joinTarget(member, ctx.config);
+    if ('error' in target) return target.error;
+    try {
+      await player.connect(target.channel);
+    } catch (err) {
+      ctx.log.warn({ err, guildId: member.guild.id }, 'Не удалось подключиться');
+      return 'Не получилось подключиться к голосовому каналу. Попробуйте ещё раз.';
+    }
+  }
+  if (textChannelId) player.textChannelId = textChannelId;
+  player.lastActor = member.displayName;
+  return player;
 }
 
 /** Подключает бота к каналу участника (если нужно). Возвращает плеер или null (ответ отправлен). */
@@ -66,32 +96,12 @@ export async function connectedPlayer(
   ctx: BotContext,
   i: Interaction,
 ): Promise<GuildPlayer | null> {
-  const player = ctx.players.obtain(i.guildId);
-  const botChannel = i.guild.members.me?.voice.channelId;
-  if (player.isConnected && botChannel) {
-    const denial = controlDenial(i.member, ctx.config);
-    if (denial) {
-      await replyEphemeral(i, denial);
-      return null;
-    }
-    player.lastActor = i.user.displayName;
-    return player;
-  }
-  const target = joinTarget(i.member, ctx.config);
-  if ('error' in target) {
-    await replyEphemeral(i, target.error);
+  const result = await ensureConnected(ctx, i.member, i.channelId);
+  if (typeof result === 'string') {
+    await replyEphemeral(i, result);
     return null;
   }
-  try {
-    await player.connect(target.channel);
-  } catch (err) {
-    ctx.log.warn({ err, guildId: i.guildId }, 'Не удалось подключиться');
-    await replyEphemeral(i, 'Не получилось подключиться к голосовому каналу. Попробуйте ещё раз.');
-    return null;
-  }
-  player.textChannelId = i.channelId;
-  player.lastActor = i.user.displayName;
-  return player;
+  return result;
 }
 
 /** Автодополнение трека: до 25 вариантов, значение — ID трека. */
