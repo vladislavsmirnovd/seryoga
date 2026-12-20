@@ -1,0 +1,6 @@
+#!/bin/sh
+# Запрещает упоминание Claude как соавтора в сообщении коммита
+if grep -qiE 'co-authored-by:.*(claude|anthropic)|generated with .*claude' "$1"; then
+  echo "Ошибка: в сообщении коммита есть атрибуция Claude. Уберите её." >&2
+  exit 1
+fi
