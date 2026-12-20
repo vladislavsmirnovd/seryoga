@@ -1,6 +1,6 @@
 {
   "name": "seryoga",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Discord-бот seryoga: проигрывает локальные MP3 с VPS в голосовом канале",
   "private": true,
   "type": "module",
