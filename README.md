@@ -238,6 +238,7 @@ deploy/deploy.sh root@IP-сервера --rollback   # вернуть преды
 - **Загрузка через Discord: «не удалось сохранить файл»** — у папки `/srv/music/uploads` неверный владелец: `sudo chown 1000:1000 /srv/music/uploads`.
 - **Панель не обновляется** — если сообщение панели удалили, бот ждёт новой `/panel`.
 - **Веб-панель: «Invalid OAuth2 redirect_uri»** — в Developer Portal → OAuth2 → Redirects нет адреса `WEB_PUBLIC_URL` + `/auth/callback` (буква в букву, с `https://`).
+- **Веб-панель: `ERR_CONNECTION_TIMED_OUT` из России** — провайдеры глушат TLS-соединения с зарубежными хостингами, а для входа нужен ещё и discord.com. Открывайте панель через VPN (при раздельном туннелировании добавьте домен панели и `discord.com`).
 - **Веб-панель не открывается** — `systemctl status caddy` и `journalctl -u caddy -n 50`: Caddy не получит сертификат, если домен не указывает на IP сервера или закрыты порты 80/443.
 
 ## 9. Разработка
