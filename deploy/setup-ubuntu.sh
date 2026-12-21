@@ -8,16 +8,21 @@ APP_DIR=/opt/seryoga
 MUSIC_DIR=${MUSIC_DIR:-/srv/music}
 NODE_MAJOR=24
 
-echo '== Swap (1 ГБ), если его нет'
-if ! swapon --show | grep -q .; then
-  fallocate -l 1G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=1024
-  chmod 600 /swapfile
-  mkswap /swapfile
-  swapon /swapfile
-  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+if systemd-detect-virt --container >/dev/null 2>&1; then
+  # В контейнере (LXC, OpenVZ) swap и sysctl задаёт хостинг.
+  echo "== Контейнер $(systemd-detect-virt): swap пропускаю"
+else
+  echo '== Swap (1 ГБ), если его нет'
+  if ! swapon --show | grep -q .; then
+    fallocate -l 1G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=1024
+    chmod 600 /swapfile
+    mkswap /swapfile
+    swapon /swapfile
+    grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  fi
+  echo 'vm.swappiness=10' > /etc/sysctl.d/90-seryoga.conf
+  sysctl -q -p /etc/sysctl.d/90-seryoga.conf || true
 fi
-echo 'vm.swappiness=10' > /etc/sysctl.d/90-seryoga.conf
-sysctl -q -p /etc/sysctl.d/90-seryoga.conf
 
 echo '== Логи systemd: не больше 100 МБ'
 mkdir -p /etc/systemd/journald.conf.d
