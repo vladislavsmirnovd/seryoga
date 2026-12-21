@@ -12,6 +12,7 @@ import { UploadsManager } from './library/uploads.js';
 import { logger } from './logger.js';
 import { PanelManager } from './panel/manager.js';
 import { IdleWatcher } from './player/idle.js';
+import { PerfMonitor } from './player/perfMonitor.js';
 import { PlayerRegistry } from './player/registry.js';
 import { PlaylistStore } from './playlists.js';
 import { StateStore } from './state.js';
@@ -94,6 +95,11 @@ async function main(): Promise<void> {
     library,
     log: logger,
   });
+  const perf = new PerfMonitor(
+    () => [...players.all()].some((p) => p.status === 'playing'),
+    logger,
+  );
+  perf.start();
   const playlists = PlaylistStore.inDir(config.dataDir, logger);
   await playlists.load();
   const ctx: BotContext = {
@@ -177,6 +183,7 @@ async function main(): Promise<void> {
     setTimeout(() => process.exit(1), 10_000).unref();
     try {
       idle.stopAll();
+      perf.stop();
       web?.close();
       web?.closeAllConnections();
       await panels.shutdownAll();

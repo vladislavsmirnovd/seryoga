@@ -99,3 +99,12 @@ describe('IdleWatcher', () => {
     expect(leave).toHaveBeenCalledOnce();
   });
 });
+
+describe('parseCpuStat', () => {
+  it('читает счётчики лимита CPU из cgroup v2', async () => {
+    const { parseCpuStat } = await import('../src/player/perfMonitor.js');
+    const text = 'usage_usec 100\nnr_periods 201\nnr_throttled 86\nthrottled_usec 6207000\n';
+    expect(parseCpuStat(text)).toEqual({ periods: 201, throttled: 86, throttledUsec: 6207000 });
+    expect(parseCpuStat('usage_usec 100\n')).toBeNull();
+  });
+});

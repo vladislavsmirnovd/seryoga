@@ -23,6 +23,15 @@ import { Queue, type RepeatMode } from './queue.js';
 /** После стольких ошибок подряд плеер останавливается, чтобы не крутиться в цикле. */
 const MAX_CONSECUTIVE_ERRORS = 3;
 const OPUS_BITRATE = '128k';
+/**
+ * FFmpeg кодирует в ровном темпе (в 1,5 раза быстрее реального времени, с запасом 0,5 с
+ * на старте), а не рывками на полной скорости: на VPS с лимитом CPU рывок съедает квоту,
+ * весь процесс замораживается, и звук заикается.
+ */
+const FFMPEG_READ_RATE = '1.5';
+const FFMPEG_INITIAL_BURST_SEC = '0.5';
+/** Сложность кодера Opus: 5 вместо 10 — на 25–30% меньше CPU, на 128 кбит/с разницы не слышно. */
+const OPUS_COMPLEXITY = '5';
 
 export type PlayerStatus = 'playing' | 'paused' | 'stopped';
 
@@ -418,6 +427,10 @@ export class GuildPlayer extends EventEmitter<GuildPlayerEvents> {
         '-nostdin',
         '-threads',
         '1',
+        '-readrate',
+        FFMPEG_READ_RATE,
+        '-readrate_initial_burst',
+        FFMPEG_INITIAL_BURST_SEC,
         '-i',
         file,
         '-map',
@@ -427,6 +440,8 @@ export class GuildPlayer extends EventEmitter<GuildPlayerEvents> {
         'libopus',
         '-b:a',
         OPUS_BITRATE,
+        '-compression_level',
+        OPUS_COMPLEXITY,
         '-ar',
         '48000',
         '-ac',
