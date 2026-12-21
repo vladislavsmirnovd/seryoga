@@ -12,6 +12,7 @@ export class PlayerRegistry {
     private readonly log: Logger,
     private readonly onCreate: (player: GuildPlayer) => void = () => {},
     private readonly cache?: OpusCache,
+    private readonly bitrateKbps?: number,
   ) {}
 
   get(guildId: string): GuildPlayer | undefined {
@@ -21,7 +22,7 @@ export class PlayerRegistry {
   obtain(guildId: string): GuildPlayer {
     let player = this.players.get(guildId);
     if (!player) {
-      player = new GuildPlayer(guildId, this.library, this.log, this.cache);
+      player = new GuildPlayer(guildId, this.library, this.log, this.cache, this.bitrateKbps);
       this.players.set(guildId, player);
       this.onCreate(player);
     }

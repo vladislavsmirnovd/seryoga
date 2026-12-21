@@ -76,6 +76,7 @@ async function main(): Promise<void> {
     path.join(config.dataDir, 'cache', 'opus'),
     config.opusCacheBytes,
     logger,
+    `${config.audioBitrateKbps}k`,
   );
   // Плееры создаются только по командам, когда panels уже инициализирована.
   const players = new PlayerRegistry(
@@ -88,6 +89,7 @@ async function main(): Promise<void> {
       idle.attach(p);
     },
     opusCache,
+    config.audioBitrateKbps,
   );
   const panels = new PanelManager(client, library, players, state, logger);
   const idle = new IdleWatcher(

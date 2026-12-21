@@ -100,3 +100,15 @@ describe('parseProcStat', () => {
     expect(parseProcStat('нет данных')).toBeNull();
   });
 });
+
+describe('кэш и битрейт', () => {
+  it('разный битрейт — разные записи кэша', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'seryoga-cache-'));
+    const src = path.join(dir, 'a.mp3');
+    await writeFile(src, 'a');
+    const a = await new OpusCache(path.join(dir, 'c'), 1024, logger, '128k').lookup(src);
+    const b = await new OpusCache(path.join(dir, 'c'), 1024, logger, '96k').lookup(src);
+    expect(a?.key).not.toBe(b?.key);
+    await rm(dir, { recursive: true, force: true });
+  });
+});

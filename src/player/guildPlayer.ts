@@ -24,7 +24,6 @@ import { Queue, type RepeatMode } from './queue.js';
 
 /** После стольких ошибок подряд плеер останавливается, чтобы не крутиться в цикле. */
 const MAX_CONSECUTIVE_ERRORS = 3;
-const OPUS_BITRATE = '128k';
 /**
  * FFmpeg кодирует в ровном темпе (в 1,5 раза быстрее реального времени, с запасом 0,5 с
  * на старте), а не рывками на полной скорости: на VPS с лимитом CPU рывок съедает квоту,
@@ -85,6 +84,7 @@ export class GuildPlayer extends EventEmitter<GuildPlayerEvents> {
     private readonly library: Library,
     private readonly log: Logger,
     private readonly cache?: OpusCache,
+    private readonly bitrateKbps = 128,
   ) {
     super();
     this.audio = createAudioPlayer({ behaviors: { noSubscriber: NoSubscriberBehavior.Pause } });
@@ -479,7 +479,7 @@ export class GuildPlayer extends EventEmitter<GuildPlayerEvents> {
         '-c:a',
         'libopus',
         '-b:a',
-        OPUS_BITRATE,
+        `${this.bitrateKbps}k`,
         '-compression_level',
         OPUS_COMPLEXITY,
         '-ar',

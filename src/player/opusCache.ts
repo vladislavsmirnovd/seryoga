@@ -9,7 +9,7 @@ import type { Logger } from '../logger.js';
  * Версия настроек кодирования: меняется вместе с параметрами FFmpeg, чтобы старый кэш
  * с другим звуком не использовался.
  */
-export const OPUS_CACHE_VERSION = 'opus-128k-c5-v1';
+export const OPUS_CACHE_VERSION = 'opus-c5-v1';
 /** Не пишем в кэш, если на диске останется меньше этого. */
 const MIN_FREE_BYTES = 1024 ** 3;
 
@@ -33,6 +33,8 @@ export class OpusCache {
     readonly dir: string,
     private readonly maxBytes: number,
     private readonly log: Logger,
+    /** Настройки кодирования, влияющие на звук (битрейт): разные — разные записи кэша. */
+    private readonly variant = '',
   ) {}
 
   get enabled(): boolean {
@@ -44,7 +46,9 @@ export class OpusCache {
     try {
       const s = await stat(file);
       const key = createHash('sha1')
-        .update(`${OPUS_CACHE_VERSION}\0${file}\0${s.size}\0${Math.round(s.mtimeMs)}`)
+        .update(
+          `${OPUS_CACHE_VERSION}\0${this.variant}\0${file}\0${s.size}\0${Math.round(s.mtimeMs)}`,
+        )
         .digest('hex');
       const cached = this.pathFor(key);
       try {
