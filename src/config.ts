@@ -23,7 +23,27 @@ const schema = z.object({
   LOG_LEVEL: optional(z.enum(logLevels).default('info')),
   UPLOAD_MAX_MB: optional(z.coerce.number().int().min(1).max(500).default(50)),
   UPLOAD_ZIP_MAX_MB: optional(z.coerce.number().int().min(1).max(5000).default(500)),
+  DISCORD_CLIENT_SECRET: optional(z.string().trim().min(1).optional()),
+  WEB_PUBLIC_URL: optional(
+    z
+      .url({ protocol: /^https?$/, error: 'нужен адрес вида https://имя.duckdns.org' })
+      .transform((u) => u.replace(/\/+$/, ''))
+      .optional(),
+  ),
+  WEB_PORT: optional(z.coerce.number().int().min(1).max(65_535).default(8080)),
+  WEB_HOST: optional(z.string().trim().default('127.0.0.1')),
+  WEB_GUILD_ID: optional(snowflake.optional()),
 });
+
+export interface WebConfig {
+  /** Адрес панели снаружи, без слэша в конце (для OAuth и проверки Origin). */
+  publicUrl: string;
+  port: number;
+  host: string;
+  clientSecret: string;
+  /** Сервер Discord, по участникам которого проверяется доступ к панели. */
+  guildId: string;
+}
 
 export interface Config {
   token: string;
@@ -38,6 +58,8 @@ export interface Config {
   uploadMaxBytes: number;
   /** Максимальный размер ZIP-архива и суммы распакованных MP3, в байтах. */
   uploadZipMaxBytes: number;
+  /** Веб-панель; undefined — выключена. */
+  web: WebConfig | undefined;
 }
 
 export class ConfigError extends Error {
@@ -59,6 +81,28 @@ export function parseConfig(env: NodeJS.ProcessEnv): Config {
     );
   }
   const e = result.data;
+  let web: WebConfig | undefined;
+  if (e.WEB_PUBLIC_URL || e.DISCORD_CLIENT_SECRET) {
+    const problems: string[] = [];
+    if (!e.WEB_PUBLIC_URL) problems.push('  - WEB_PUBLIC_URL: обязательна для веб-панели');
+    if (!e.DISCORD_CLIENT_SECRET) {
+      problems.push('  - DISCORD_CLIENT_SECRET: обязательна для веб-панели');
+    }
+    const guildId = e.WEB_GUILD_ID ?? e.GUILD_ID;
+    if (!guildId) problems.push('  - WEB_GUILD_ID (или GUILD_ID): обязательна для веб-панели');
+    if (problems.length > 0) {
+      throw new ConfigError(
+        `Неверная конфигурация (.env):\n${problems.join('\n')}\nЧтобы выключить панель, оставьте WEB_PUBLIC_URL и DISCORD_CLIENT_SECRET пустыми.`,
+      );
+    }
+    web = {
+      publicUrl: e.WEB_PUBLIC_URL!,
+      port: e.WEB_PORT,
+      host: e.WEB_HOST,
+      clientSecret: e.DISCORD_CLIENT_SECRET!,
+      guildId: guildId!,
+    };
+  }
   return {
     token: e.DISCORD_TOKEN,
     clientId: e.DISCORD_CLIENT_ID,
@@ -70,6 +114,7 @@ export function parseConfig(env: NodeJS.ProcessEnv): Config {
     logLevel: e.LOG_LEVEL,
     uploadMaxBytes: e.UPLOAD_MAX_MB * 1024 * 1024,
     uploadZipMaxBytes: e.UPLOAD_ZIP_MAX_MB * 1024 * 1024,
+    web,
   };
 }
 

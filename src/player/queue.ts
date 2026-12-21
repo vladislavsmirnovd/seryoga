@@ -180,6 +180,11 @@ export class Queue {
   }
 
   /** Удаляет все вхождения указанных треков (например, после пересканирования). */
+  /** Файл трека переименован: старый ID заменяется новым везде в очереди, позиции не меняются. */
+  renameId(oldId: TrackId, newId: TrackId): void {
+    this.tracks = this.tracks.map((id) => (id === oldId ? newId : id));
+  }
+
   removeIds(ids: ReadonlySet<TrackId>): { currentRemoved: boolean } {
     let currentRemoved = false;
     for (let i = this.tracks.length - 1; i >= 0; i--) {

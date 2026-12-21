@@ -1,4 +1,6 @@
 import { existsSync, statSync } from 'node:fs';
+import type { Server } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { generateDependencyReport } from '@discordjs/voice';
 import { Client, Events, GatewayIntentBits, Options } from 'discord.js';
 import { ConfigError, loadDotEnv, parseConfig, type Config } from './config.js';
@@ -6,12 +8,18 @@ import type { BotContext } from './context.js';
 import { handleInteraction } from './interactions.js';
 import { inviteUrl } from './invite.js';
 import { Library } from './library/library.js';
+import { UploadsManager } from './library/uploads.js';
 import { logger } from './logger.js';
 import { PanelManager } from './panel/manager.js';
 import { IdleWatcher } from './player/idle.js';
 import { PlayerRegistry } from './player/registry.js';
+import { PlaylistStore } from './playlists.js';
 import { StateStore } from './state.js';
 import { Uploader } from './upload/uploader.js';
+import { DiscordOAuth, GuildAccessChecker } from './web/discordAuth.js';
+import { GuildPlayerControl } from './web/playerControl.js';
+import { createWebServer } from './web/server.js';
+import { loadOrCreateSecret } from './web/session.js';
 
 function loadConfigOrExit(): Config {
   loadDotEnv();
@@ -86,7 +94,56 @@ async function main(): Promise<void> {
     library,
     log: logger,
   });
-  const ctx: BotContext = { config, library, players, panels, uploader, log: logger, client };
+  const playlists = PlaylistStore.inDir(config.dataDir, logger);
+  await playlists.load();
+  const ctx: BotContext = {
+    config,
+    library,
+    players,
+    panels,
+    uploader,
+    playlists,
+    log: logger,
+    client,
+  };
+
+  let web: Server | undefined;
+  if (config.web) {
+    const webConfig = config.web;
+    // Удаление и переименование из панели: очереди и плейлисты подстраиваются.
+    const uploads = new UploadsManager(library, {
+      removed: async (ids) => {
+        playlists.removeTrackIds(ids);
+        await Promise.all([...players.all()].map((p) => p.onTracksRemoved(ids)));
+      },
+      renamed: (oldId, newId) => {
+        playlists.renameTrackId(oldId, newId);
+        for (const p of players.all()) p.onTrackRenamed(oldId, newId);
+      },
+    });
+    web = await createWebServer({
+      web: webConfig,
+      secret: await loadOrCreateSecret(config.dataDir),
+      oauth: new DiscordOAuth(config.clientId, webConfig),
+      access: new GuildAccessChecker(client, webConfig.guildId, config.djRoleId, logger),
+      library,
+      uploader,
+      uploads,
+      playlists,
+      player: new GuildPlayerControl(players, library, webConfig.guildId),
+      log: logger,
+      publicDir: fileURLToPath(new URL('../public/', import.meta.url)),
+      maxBytes: config.uploadMaxBytes,
+      zipMaxBytes: config.uploadZipMaxBytes,
+    });
+    web.on('error', (err) => logger.error({ err }, 'Веб-панель не запустилась'));
+    web.listen(webConfig.port, webConfig.host, () =>
+      logger.info(
+        { url: webConfig.publicUrl, listen: `${webConfig.host}:${webConfig.port}` },
+        'Веб-панель запущена',
+      ),
+    );
+  }
 
   // Сканирование не блокирует вход в Discord и обработку команд.
   library
@@ -120,9 +177,11 @@ async function main(): Promise<void> {
     setTimeout(() => process.exit(1), 10_000).unref();
     try {
       idle.stopAll();
+      web?.close();
+      web?.closeAllConnections();
       await panels.shutdownAll();
       players.destroyAll();
-      await state.flush();
+      await Promise.all([state.flush(), playlists.flush()]);
       await client.destroy();
     } catch (err) {
       logger.error({ err }, 'Ошибка при остановке');

@@ -63,3 +63,44 @@ describe('parseDeployConfig', () => {
     expect(c.clientId).toBe(base.DISCORD_CLIENT_ID);
   });
 });
+
+describe('веб-панель в конфигурации', () => {
+  const webEnv = {
+    ...base,
+    GUILD_ID: '384736827354906625',
+    WEB_PUBLIC_URL: 'https://seryoga.duckdns.org/',
+    DISCORD_CLIENT_SECRET: 'secret-value',
+  };
+
+  it('выключена, если не заданы адрес и секрет', () => {
+    expect(parseConfig({ ...base }).web).toBeUndefined();
+  });
+
+  it('включается с адресом, секретом и сервером; слэш в конце убирается', () => {
+    expect(parseConfig(webEnv).web).toEqual({
+      publicUrl: 'https://seryoga.duckdns.org',
+      port: 8080,
+      host: '127.0.0.1',
+      clientSecret: 'secret-value',
+      guildId: '384736827354906625',
+    });
+  });
+
+  it('без секрета или сервера — понятная ошибка, секрет в текст не попадает', () => {
+    expect(() => parseConfig({ ...webEnv, DISCORD_CLIENT_SECRET: '' })).toThrow(
+      /DISCORD_CLIENT_SECRET/,
+    );
+    expect(() => parseConfig({ ...webEnv, GUILD_ID: '' })).toThrow(/WEB_GUILD_ID/);
+    try {
+      parseConfig({ ...webEnv, WEB_PUBLIC_URL: 'ftp://x' });
+    } catch (err) {
+      expect((err as Error).message).not.toContain('secret-value');
+    }
+  });
+
+  it('WEB_GUILD_ID важнее GUILD_ID', () => {
+    expect(parseConfig({ ...webEnv, WEB_GUILD_ID: '111111111111111111' }).web?.guildId).toBe(
+      '111111111111111111',
+    );
+  });
+});

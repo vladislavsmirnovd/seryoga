@@ -19,5 +19,26 @@ export default tseslint.config(
       '@typescript-eslint/consistent-type-imports': 'error',
     },
   },
+  {
+    // Страница веб-панели: обычный браузерный JS без сборки и без проверки типов.
+    files: ['public/**/*.js'],
+    ...tseslint.configs.disableTypeChecked,
+    languageOptions: {
+      sourceType: 'script',
+      parserOptions: { projectService: false },
+      globals: {
+        window: 'readonly',
+        document: 'readonly',
+        fetch: 'readonly',
+        setTimeout: 'readonly',
+        clearTimeout: 'readonly',
+        setInterval: 'readonly',
+        XMLHttpRequest: 'readonly',
+        Node: 'readonly',
+        prompt: 'readonly',
+        confirm: 'readonly',
+      },
+    },
+  },
   prettier,
 );

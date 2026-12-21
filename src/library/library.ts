@@ -74,6 +74,13 @@ export class Library {
     return added;
   }
 
+  /** Убирает треки из индекса без пересканирования (файлы удалены через веб-панель). */
+  removeIds(ids: ReadonlySet<string>): void {
+    if (![...ids].some((id) => this.byId.has(id))) return;
+    for (const id of ids) this.byId.delete(id);
+    this.tracks = this.tracks.filter((t) => !ids.has(t.id));
+  }
+
   /** Пересканирует папку. Параллельные вызовы ждут уже идущее сканирование. */
   rescan(): Promise<RescanResult> {
     this.scanning ??= this.doScan().finally(() => {

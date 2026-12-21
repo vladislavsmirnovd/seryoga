@@ -4,11 +4,8 @@ ARG NODE_VERSION=24
 FROM node:${NODE_VERSION}-slim AS base
 WORKDIR /app
 
-# Зависимости для продакшена. Компилятор нужен, если для @discordjs/opus нет готовой сборки.
+# Зависимости для продакшена (нативных модулей нет — компилятор не нужен).
 FROM base AS deps
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends python3 make g++ \
-  && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 
@@ -29,6 +26,7 @@ ENV NODE_ENV=production \
   DATA_DIR=/data
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+COPY public ./public
 COPY package.json ./
 RUN mkdir -p /data /music \
   && chown node:node /data

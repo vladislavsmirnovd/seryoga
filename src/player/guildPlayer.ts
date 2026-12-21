@@ -355,6 +355,12 @@ export class GuildPlayer extends EventEmitter<GuildPlayerEvents> {
     this.emit('change');
   }
 
+  /** Файл трека переименован через веб-панель: очередь и текущий трек сохраняются. */
+  onTrackRenamed(oldId: string, newId: string): void {
+    this.queue.renameId(oldId, newId);
+    this.emit('change');
+  }
+
   /** Вызывается после пересканирования: убирает исчезнувшие треки. */
   async onTracksRemoved(ids: ReadonlySet<string>): Promise<void> {
     const { currentRemoved } = this.queue.removeIds(ids);

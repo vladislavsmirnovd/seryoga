@@ -296,6 +296,14 @@ describe('Прочее', () => {
     expect(queue.currentId).toBe('c');
   });
 
+  it('renameId заменяет ID во всех вхождениях, позиции и текущий трек не меняются', () => {
+    const queue = q(['a', 'b', 'a'], 2);
+    queue.renameId('a', 'z');
+    expect(queue.tracks).toEqual(['z', 'b', 'z']);
+    expect(queue.current).toBe(2);
+    expect(queue.currentId).toBe('z');
+  });
+
   it('jumpTo', () => {
     const queue = q(['a', 'b'], 0);
     expect(queue.jumpTo(1)).toBe(true);

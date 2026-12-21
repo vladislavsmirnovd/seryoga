@@ -40,7 +40,7 @@ RELEASE=$(date -u +%Y%m%d-%H%M%S)
 echo "== Выкладка версии $RELEASE в $TARGET:$DIR"
 remote "\$SUDO mkdir -p $DIR/releases/$RELEASE && \$SUDO chown \$(id -u) $DIR/releases/$RELEASE"
 # shellcheck disable=SC2086
-rsync -az -e "ssh $SSH_OPTS" dist package.json package-lock.json deploy/seryoga.service \
+rsync -az -e "ssh $SSH_OPTS" dist public package.json package-lock.json deploy/seryoga.service \
   "$TARGET:$DIR/releases/$RELEASE/"
 
 echo '== Зависимости, переключение и перезапуск'

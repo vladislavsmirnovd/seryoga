@@ -14,6 +14,7 @@ import { leave } from './leave.js';
 import { panel } from './panel.js';
 import { pause } from './pause.js';
 import { play } from './play.js';
+import { playlist } from './playlist.js';
 import { rescan } from './rescan.js';
 import { resume } from './resume.js';
 import { skip } from './skip.js';
@@ -25,6 +26,7 @@ import type { Command } from './types.js';
 export const commands: Command[] = [
   play,
   playnext,
+  playlist,
   pause,
   resume,
   skip,

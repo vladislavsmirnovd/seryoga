@@ -25,8 +25,11 @@ const MAX_ZIP_FILES = 200;
 
 export interface UploadInput {
   name: string;
-  url: string;
   size: number;
+  /** Вложение Discord: скачивается только с CDN Discord. */
+  url?: string;
+  /** Тело запроса из веб-панели: читается потоком, размер ограничивается по ходу. */
+  body?: Readable;
 }
 
 export type UploadOutcome =
@@ -105,7 +108,7 @@ export interface UploaderOptions {
   minFreeBytes?: number;
 }
 
-/** Загрузка MP3 и ZIP с MP3 из вложений Discord в MUSIC_DIR/uploads. Загрузки идут по одной. */
+/** Загрузка MP3 и ZIP с MP3 (из Discord или веб-панели) в MUSIC_DIR/uploads. Загрузки идут по одной. */
 export class Uploader {
   readonly dir: string;
   private chain: Promise<unknown> = Promise.resolve();
@@ -150,7 +153,7 @@ export class Uploader {
       await mkdir(this.dir, { recursive: true });
       await this.checkFreeSpace(input.size);
       tmp = this.tmpPath(this.dir);
-      await this.download(input.url, tmp, this.opts.maxBytes, `больше ${this.maxMb} МБ`);
+      await this.download(input, tmp, this.opts.maxBytes, `больше ${this.maxMb} МБ`);
       await verifyMp3(tmp);
       const relPath = await this.place(tmp, this.dir, UPLOAD_SUBDIR, sanitizeFileName(name));
       tmp = undefined;
@@ -179,12 +182,7 @@ export class Uploader {
       await mkdir(this.dir, { recursive: true });
       await this.checkFreeSpace(input.size);
       zipTmp = this.tmpPath(this.dir);
-      await this.download(
-        input.url,
-        zipTmp,
-        this.opts.zipMaxBytes,
-        `архив больше ${this.zipMaxMb} МБ`,
-      );
+      await this.download(input, zipTmp, this.opts.zipMaxBytes, `архив больше ${this.zipMaxMb} МБ`);
       // Каждый архив — в свою папку uploads/<имя архива>.
       const albumName = await this.makeAlbumDir(
         sanitizeFileName(name.replace(/\.zip$/i, '')).replace(/\.mp3$/, ''),
@@ -271,9 +269,10 @@ export class Uploader {
   private precheck(input: UploadInput, maxBytes: number, tooBig: string): void {
     if (!/\.(mp3|zip)$/i.test(input.name)) throw new UploadError('нужен файл .mp3 или .zip');
     if (input.size > maxBytes) throw new UploadError(tooBig);
+    if (input.body) return;
     let url: URL;
     try {
-      url = new URL(input.url);
+      url = new URL(input.url ?? '');
     } catch {
       throw new UploadError('неверная ссылка на вложение');
     }
@@ -293,11 +292,23 @@ export class Uploader {
     }
   }
 
-  private async download(url: string, dest: string, max: number, tooBig: string): Promise<void> {
-    const res = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
-    if (!res.ok || !res.body) throw new UploadError(`Discord не отдал файл (HTTP ${res.status})`);
+  private async download(
+    input: UploadInput,
+    dest: string,
+    max: number,
+    tooBig: string,
+  ): Promise<void> {
+    let body: Readable;
+    if (input.body) {
+      body = input.body;
+    } else {
+      const res = await fetch(input.url ?? '', {
+        signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+      });
+      if (!res.ok || !res.body) throw new UploadError(`Discord не отдал файл (HTTP ${res.status})`);
+      body = Readable.fromWeb(res.body);
+    }
     let received = 0;
-    const body = Readable.fromWeb(res.body);
     body.on('data', (chunk: Buffer) => {
       received += chunk.length;
       if (received > max) body.destroy(new UploadError(tooBig));

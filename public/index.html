@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>seryoga — панель</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <main id="login" class="center" hidden>
+      <h1>seryoga</h1>
+      <p>Веб-панель музыкального бота: загрузка треков, библиотека и плейлисты.</p>
+      <p id="login-error" class="error" hidden></p>
+      <a class="btn primary" href="/login">Войти через Discord</a>
+      <p class="muted small">Доступ — только DJ и администраторам сервера.</p>
+    </main>
+
+    <div id="app" hidden>
+      <header class="top">
+        <span class="logo">seryoga</span>
+        <nav class="tabs">
+          <button data-tab="library" class="active">Библиотека</button>
+          <button data-tab="playlists">Плейлисты</button>
+          <button data-tab="upload">Загрузка</button>
+        </nav>
+        <span class="user">
+          <img id="avatar" alt="" hidden />
+          <span id="username"></span>
+          <button id="logout" class="link">Выйти</button>
+        </span>
+      </header>
+
+      <section id="tab-library" class="tab">
+        <div class="toolbar">
+          <input
+            id="search"
+            type="search"
+            placeholder="Поиск: название, исполнитель, файл"
+            autocomplete="off"
+          />
+          <label class="check"
+            ><input id="only-uploads" type="checkbox" /> только загруженные</label
+          >
+          <span id="lib-count" class="muted"></span>
+        </div>
+        <ul id="tracks" class="list"></ul>
+        <button id="more" class="btn" hidden>Показать ещё</button>
+      </section>
+
+      <section id="tab-playlists" class="tab" hidden>
+        <div class="split">
+          <aside>
+            <button id="pl-new" class="btn primary wide">+ Новый плейлист</button>
+            <ul id="pl-list" class="list compact"></ul>
+          </aside>
+          <div id="pl-view">
+            <p class="muted">
+              Выберите плейлист слева или создайте новый. Треки добавляются кнопкой ≡ в библиотеке
+              или поиском ниже.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-upload" class="tab" hidden>
+        <label id="drop" class="drop">
+          <input
+            id="files"
+            type="file"
+            accept=".mp3,.zip,audio/mpeg,application/zip"
+            multiple
+            hidden
+          />
+          <strong>Перетащите MP3 или ZIP сюда</strong>
+          <span class="muted">или нажмите, чтобы выбрать файлы</span>
+          <span id="limits" class="muted small"></span>
+        </label>
+        <ul id="jobs" class="list"></ul>
+      </section>
+
+      <footer id="player" class="player">
+        <div class="now">
+          <div id="np-title" class="title">—</div>
+          <div id="np-sub" class="muted small"></div>
+          <div class="progress"><div id="np-bar"></div></div>
+        </div>
+        <div class="controls">
+          <button data-act="previous" title="Предыдущий">⏮</button>
+          <button data-act="toggle" id="np-toggle" title="Пауза / играть">⏯</button>
+          <button data-act="skip" title="Следующий">⏭</button>
+          <button data-act="stop" title="Стоп">⏹</button>
+          <button data-act="shuffle" title="Перемешать очередь">🔀</button>
+          <button data-act="repeat" id="np-repeat" title="Повтор">🔁</button>
+          <button id="np-queue" title="Очередь">Очередь</button>
+        </div>
+        <ol id="queue" class="queue" hidden></ol>
+      </footer>
+      <audio id="preview" preload="none"></audio>
+      <div id="toasts"></div>
+    </div>
+  </body>
+</html>
