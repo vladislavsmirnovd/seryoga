@@ -13,7 +13,8 @@ WorkingDirectory=/opt/seryoga
 EnvironmentFile=/opt/seryoga/.env
 Environment=NODE_ENV=production
 # Ограничиваем кучу V8: бот укладывается в ~60–100 МБ, лишнего не копим.
-Environment=NODE_OPTIONS=--max-old-space-size=160
+# Больше места молодым объектам — реже сборка мусора во время музыки.
+Environment=NODE_OPTIONS=--max-old-space-size=160 --max-semi-space-size=16
 # current — ссылка на выложенную версию (releases/<время>), см. deploy/deploy.sh.
 ExecStart=/usr/bin/env node current/dist/index.js
 Restart=always

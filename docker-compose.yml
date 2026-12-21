@@ -14,6 +14,8 @@ services:
       # Веб-панель слушает внутри контейнера; снаружи — только localhost (HTTPS даёт Caddy).
       WEB_HOST: 0.0.0.0
       WEB_PORT: 8080
+      # Реже сборка мусора во время музыки.
+      NODE_OPTIONS: --max-semi-space-size=16
     ports:
       - 127.0.0.1:${WEB_HOST_PORT:-8080}:8080
     volumes:

@@ -1,4 +1,5 @@
 import { existsSync, statSync } from 'node:fs';
+import path from 'node:path';
 import type { Server } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { generateDependencyReport } from '@discordjs/voice';
@@ -12,6 +13,7 @@ import { UploadsManager } from './library/uploads.js';
 import { logger } from './logger.js';
 import { PanelManager } from './panel/manager.js';
 import { IdleWatcher } from './player/idle.js';
+import { OpusCache } from './player/opusCache.js';
 import { PerfMonitor } from './player/perfMonitor.js';
 import { PlayerRegistry } from './player/registry.js';
 import { PlaylistStore } from './playlists.js';
@@ -70,13 +72,23 @@ async function main(): Promise<void> {
   const library = new Library(config.musicDir, logger);
   const state = StateStore.inDir(config.dataDir, logger);
   await state.load();
+  const opusCache = new OpusCache(
+    path.join(config.dataDir, 'cache', 'opus'),
+    config.opusCacheBytes,
+    logger,
+  );
   // Плееры создаются только по командам, когда panels уже инициализирована.
-  const players = new PlayerRegistry(library, logger, (p) => {
-    p.queue.repeat = state.guild(p.guildId).repeat ?? 'off';
-    p.on('repeat', (mode) => state.update(p.guildId, { repeat: mode }));
-    panels.attach(p);
-    idle.attach(p);
-  });
+  const players = new PlayerRegistry(
+    library,
+    logger,
+    (p) => {
+      p.queue.repeat = state.guild(p.guildId).repeat ?? 'off';
+      p.on('repeat', (mode) => state.update(p.guildId, { repeat: mode }));
+      panels.attach(p);
+      idle.attach(p);
+    },
+    opusCache,
+  );
   const panels = new PanelManager(client, library, players, state, logger);
   const idle = new IdleWatcher(
     {
@@ -95,10 +107,12 @@ async function main(): Promise<void> {
     library,
     log: logger,
   });
-  const perf = new PerfMonitor(
-    () => [...players.all()].some((p) => p.status === 'playing'),
-    logger,
-  );
+  const perf = new PerfMonitor(() => {
+    const p = [...players.all()].find((x) => x.status === 'playing');
+    return p
+      ? { playing: true, trackSec: Math.round(p.elapsedMs / 1000), source: p.audioSource }
+      : { playing: false };
+  }, logger);
   perf.start();
   const playlists = PlaylistStore.inDir(config.dataDir, logger);
   await playlists.load();

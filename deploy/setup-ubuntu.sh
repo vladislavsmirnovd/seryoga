@@ -29,6 +29,21 @@ mkdir -p /etc/systemd/journald.conf.d
 printf '[Journal]\nSystemMaxUse=100M\n' > /etc/systemd/journald.conf.d/90-seryoga.conf
 systemctl restart systemd-journald
 
+echo '== Тише в фоне: обновления — ночью, без дублирующих логов'
+# Фоновые задачи Ubuntu в случайное время съедают CPU и на слабом VPS дают заикания звука.
+# Обновления пакетов — ночью (01:00–01:30 UTC = 04:00–04:30 МСК), реклама и Ubuntu Pro — выкл.
+for t in apt-daily apt-daily-upgrade; do
+  mkdir -p /etc/systemd/system/$t.timer.d
+  printf '[Timer]\nOnCalendar=\nOnCalendar=*-*-* 01:00\nRandomizedDelaySec=30m\n' \
+    > /etc/systemd/system/$t.timer.d/90-seryoga.conf
+done
+for t in motd-news.timer ua-timer.timer; do
+  systemctl disable --now $t >/dev/null 2>&1 || true
+done
+# rsyslog дублирует журнал systemd в /var/log/syslog — лишняя запись на диск.
+systemctl disable --now rsyslog >/dev/null 2>&1 || true
+systemctl daemon-reload
+
 echo '== FFmpeg и утилиты'
 apt-get update -q
 DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends ffmpeg rsync ca-certificates curl xz-utils

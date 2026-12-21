@@ -23,6 +23,7 @@ const schema = z.object({
   LOG_LEVEL: optional(z.enum(logLevels).default('info')),
   UPLOAD_MAX_MB: optional(z.coerce.number().int().min(1).max(500).default(50)),
   UPLOAD_ZIP_MAX_MB: optional(z.coerce.number().int().min(1).max(5000).default(500)),
+  OPUS_CACHE_MB: optional(z.coerce.number().int().min(0).max(100_000).default(1024)),
   DISCORD_CLIENT_SECRET: optional(z.string().trim().min(1).optional()),
   WEB_PUBLIC_URL: optional(
     z
@@ -58,6 +59,8 @@ export interface Config {
   uploadMaxBytes: number;
   /** Максимальный размер ZIP-архива и суммы распакованных MP3, в байтах. */
   uploadZipMaxBytes: number;
+  /** Лимит кэша закодированного звука в байтах; 0 — кэш выключен. */
+  opusCacheBytes: number;
   /** Веб-панель; undefined — выключена. */
   web: WebConfig | undefined;
 }
@@ -114,6 +117,7 @@ export function parseConfig(env: NodeJS.ProcessEnv): Config {
     logLevel: e.LOG_LEVEL,
     uploadMaxBytes: e.UPLOAD_MAX_MB * 1024 * 1024,
     uploadZipMaxBytes: e.UPLOAD_ZIP_MAX_MB * 1024 * 1024,
+    opusCacheBytes: e.OPUS_CACHE_MB * 1024 * 1024,
     web,
   };
 }

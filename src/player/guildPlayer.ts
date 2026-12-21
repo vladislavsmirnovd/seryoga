@@ -1,5 +1,6 @@
 import { spawn, type ChildProcessByStdio } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+import { createReadStream } from 'node:fs';
 import type { Readable } from 'node:stream';
 import {
   AudioPlayerStatus,
@@ -18,6 +19,7 @@ import type { VoiceBasedChannel } from 'discord.js';
 import type { Library } from '../library/library.js';
 import type { Track } from '../library/types.js';
 import type { Logger } from '../logger.js';
+import type { OpusCache } from './opusCache.js';
 import { Queue, type RepeatMode } from './queue.js';
 
 /** После стольких ошибок подряд плеер останавливается, чтобы не крутиться в цикле. */
@@ -48,10 +50,13 @@ export interface GuildPlayerEvents {
   repeat: [mode: RepeatMode];
 }
 
+/** Откуда идёт звук текущего трека: FFmpeg или готовый файл из кэша. */
+export type AudioSource = 'ffmpeg' | 'cache';
+
 interface ResourceMeta {
   token: number;
   trackId: string;
-  proc: ChildProcessByStdio<null, Readable, Readable>;
+  source: AudioSource;
   exit: Promise<number | null>;
   stderr: string[];
 }
@@ -64,6 +69,8 @@ export class GuildPlayer extends EventEmitter<GuildPlayerEvents> {
   private resource: AudioResource<ResourceMeta> | null = null;
   /** Единственный FFmpeg-процесс этого плеера. */
   private proc: ChildProcessByStdio<null, Readable, Readable> | null = null;
+  /** Поток из файла кэша, если трек играет из кэша. */
+  private cacheStream: Readable | null = null;
   /** Растёт при каждом запуске/остановке: события от старых ресурсов игнорируются. */
   private token = 0;
   private consecutiveErrors = 0;
@@ -77,6 +84,7 @@ export class GuildPlayer extends EventEmitter<GuildPlayerEvents> {
     readonly guildId: string,
     private readonly library: Library,
     private readonly log: Logger,
+    private readonly cache?: OpusCache,
   ) {
     super();
     this.audio = createAudioPlayer({ behaviors: { noSubscriber: NoSubscriberBehavior.Pause } });
@@ -126,6 +134,11 @@ export class GuildPlayer extends EventEmitter<GuildPlayerEvents> {
   get currentTrack(): Track | undefined {
     const id = this.queue.currentId;
     return id ? this.library.get(id) : undefined;
+  }
+
+  /** Откуда идёт звук текущего трека (для диагностики). */
+  get audioSource(): AudioSource | undefined {
+    return this.resource?.metadata.source;
   }
 
   get elapsedMs(): number {
@@ -398,9 +411,14 @@ export class GuildPlayer extends EventEmitter<GuildPlayerEvents> {
       try {
         if (!track) throw new Error('Трек не найден в библиотеке');
         const file = await this.library.resolvePlayablePath(track);
+        const cached = await this.cache?.lookup(file);
         if (token !== this.token) return; // пока искали файл, пришла другая команда
-        this.play(file, track.id, token);
-        this.log.info({ guildId: this.guildId, trackId: id, title: track.title }, 'Играет трек');
+        if (cached?.hit) this.playCached(cached.hit, track.id, token);
+        else this.play(file, track.id, token, cached?.key);
+        this.log.info(
+          { guildId: this.guildId, trackId: id, title: track.title, cached: !!cached?.hit },
+          'Играет трек',
+        );
         this.emit('change');
         return;
       } catch (err) {
@@ -416,7 +434,29 @@ export class GuildPlayer extends EventEmitter<GuildPlayerEvents> {
     }
   }
 
-  private play(file: string, trackId: string, token: number): void {
+  /** Трек уже закодирован: читаем Ogg/Opus с диска, FFmpeg не нужен. */
+  private playCached(cached: string, trackId: string, token: number): void {
+    this.killCurrentProcess();
+    const stderr: string[] = [];
+    const stream = createReadStream(cached);
+    let failed = false;
+    stream.once('error', (err) => {
+      failed = true;
+      stderr.push(String(err));
+    });
+    const exit = new Promise<number | null>((resolve) =>
+      stream.once('close', () => resolve(failed ? -1 : 0)),
+    );
+    const resource = createAudioResource<ResourceMeta>(stream, {
+      inputType: StreamType.OggOpus,
+      metadata: { token, trackId, source: 'cache', exit, stderr },
+    });
+    this.resource = resource;
+    this.cacheStream = stream;
+    this.audio.play(resource);
+  }
+
+  private play(file: string, trackId: string, token: number, cacheKey?: string): void {
     this.killCurrentProcess();
     const proc = spawn(
       'ffmpeg',
@@ -467,8 +507,10 @@ export class GuildPlayer extends EventEmitter<GuildPlayerEvents> {
     });
     const resource = createAudioResource<ResourceMeta>(proc.stdout, {
       inputType: StreamType.OggOpus,
-      metadata: { token, trackId, proc, exit, stderr },
+      metadata: { token, trackId, source: 'ffmpeg', exit, stderr },
     });
+    // Звук, который всё равно кодируется, заодно сохраняем: в следующий раз — без FFmpeg.
+    if (cacheKey && this.cache) this.cache.record(cacheKey, proc.stdout, exit);
     this.resource = resource;
     this.proc = proc;
     this.audio.play(resource);
@@ -537,5 +579,7 @@ export class GuildPlayer extends EventEmitter<GuildPlayerEvents> {
       this.proc.kill('SIGKILL');
     }
     this.proc = null;
+    this.cacheStream?.destroy();
+    this.cacheStream = null;
   }
 }
